@@ -158,7 +158,7 @@ export async function extractDood(
       signal: AbortSignal.timeout(10000),
     });
     if (!r.ok) return null;
-    const base = (await r.text()).trim();
+    const base = (await fetchHtml(`${origin}${m[0]}`, env)).trim();
     if (!base.startsWith("http") || base.length > 300) return null;
     // makePlay() del player: 10 chars alfanuméricos + ?token=&expiry=
     const chars =
@@ -377,15 +377,18 @@ export async function addEmbedStreams(args: {
         }
       })();
       const mf = mediaflowFromEnv(env);
+      const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
       const relayUrl = mf
         ? mediaflowStreamUrl(mf, u, {
             referer: origin,
             origin,
             "user-agent": CHROME_UA,
           })
-        : denoBase
-          ? `${denoBase}/mp4?url=${encodeURIComponent(u)}&r=${encodeURIComponent(origin)}`
-          : "";
+        : workerBase
+          ? `${workerBase}/proxy/mp4?url=${encodeURIComponent(u)}&ref=${encodeURIComponent(embed)}`
+          : denoBase
+            ? `${denoBase}/mp4?url=${encodeURIComponent(u)}&r=${encodeURIComponent(origin)}`
+            : "";
       if (relayUrl) {
         add({
           url: relayUrl,
