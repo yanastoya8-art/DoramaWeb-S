@@ -1,3 +1,4 @@
+import { extractStreamwish } from "../lib/extractors";
 import { MOBILE_UA, netFetch } from "../lib/http";
 
 // ---------------------------------------------------------------------------
@@ -93,4 +94,27 @@ export async function proxySeg(url: URL): Promise<Response> {
   } catch (e) {
     return new Response(String(e), { status: 500 });
   }
+}
+
+
+/** Resolve a StreamWish embed and proxy its HLS playlist through this Worker.
+ * This avoids depending on a third-party Deno relay whose endpoint may be
+ * unavailable; all playlist/segment URLs are rewritten to this Worker. */
+export async function proxyStreamwish(request: Request, url: URL): Promise<Response> {
+  const embed = url.searchParams.get("url") || "";
+  let parsed: URL;
+  try {
+    parsed = new URL(embed);
+  } catch {
+    return new Response("Invalid embed URL", { status: 400 });
+  }
+  if (!/^https?:$/.test(parsed.protocol) || !/streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|lulu\.st/i.test(parsed.hostname)) {
+    return new Response("Embed host not allowed", { status: 403 });
+  }
+  const master = await extractStreamwish(embed);
+  if (!master) return new Response("Could not resolve StreamWish HLS playlist", { status: 502 });
+  const playlistUrl = new URL("/proxy/m3u8", request.url);
+  playlistUrl.searchParams.set("url", master);
+  playlistUrl.searchParams.set("ref", embed);
+  return proxyM3u8(request, playlistUrl);
 }
