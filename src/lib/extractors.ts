@@ -374,7 +374,7 @@ export async function addEmbedStreams(args: {
         }
       })();
       const mf = mediaflowFromEnv(env);
-      const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
       const relayUrl = mf
         ? mediaflowStreamUrl(mf, u, {
             referer: origin,
@@ -413,8 +413,8 @@ export async function addEmbedStreams(args: {
   // Avoid returning the Deno playlist as a second competing stream: its
   // relative-URL and header behavior differed from the working Worker path.
   if (STREAMWISH_HOSTS_RE.test(embed)) {
-    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
-    const isLulu = /lulustream|luluvdo|luluvido|lulu\\.st/i.test(embed);
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
+    const isLulu = /lulustream|luluvdo|luluvido|lulu\.st/i.test(embed);
     const title = isLulu ? "lulu" : "streamwish";
     add({
       url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}&format=hls`,
@@ -460,7 +460,7 @@ export async function addEmbedStreams(args: {
   // All direct progressive files must use the same Worker relay as KissKH.
   // Stremio does not consistently send the provider's Referer, and many
   // hosts reject direct playback or byte-range seeks without it.
-  const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "")
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
   const relayDirectMp4 = (mediaUrl: string, group: string, hostLabel: string) => {
     const target = new URL("/proxy/mp4", workerBase);
     target.searchParams.set("url", mediaUrl);
@@ -558,7 +558,7 @@ export async function addEmbedStreams(args: {
       const html = await fetchHtml(embed, env);
       const media = findMediaUrl(html);
       if (media) {
-        const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
         const route = media.isHls ? "/proxy/m3u8" : "/proxy/mp4";
         const target = new URL(route, workerBase);
         target.searchParams.set("url", media.url);
