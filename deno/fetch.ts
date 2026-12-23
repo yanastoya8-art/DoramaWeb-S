@@ -370,21 +370,29 @@ async function resolveSavefiles(code: string): Promise<string | null> {
 }
 
 function rewriteM3u8(text: string, sourceUrl: string, selfBase: string, referer: string): string {
-  const base = sourceUrl.substring(0, sourceUrl.lastIndexOf("/") + 1);
-  const isMaster = text.includes("#EXT-X-STREAM-INF");
-  const proxied = (abs: string) =>
-    `${selfBase}/hls?u=${encodeURIComponent(abs)}&r=${encodeURIComponent(referer)}`;
-  return text.split("\n").map((line) => {
-    const t = line.trim();
-    if (t === "") return line;
-    if (t.startsWith("#")) {
-      const uriM = line.match(/URI="([^"]+)"/);
-      if (!uriM) return line;
-      const absUri = uriM[1].startsWith("http") ? uriM[1] : base + uriM[1];
-      return line.replace(uriM[1], proxied(absUri));
+  const proxied = (raw: string): string => {
+    const absolute = new URL(raw, sourceUrl).toString();
+    const target = new URL("/hls", selfBase);
+    target.searchParams.set("u", absolute);
+    target.searchParams.set("r", referer);
+    return target.toString();
+  };
+  return text.replace(/\r?\n/g, "\n").split("\n").map((line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return line;
+    if (trimmed.startsWith("#")) {
+      // HLS tags may contain multiple URI attributes (KEY, MAP, MEDIA,
+      // I-FRAME-STREAM-INF, SESSION-KEY). Rewrite every one, including
+      // relative paths, absolute paths and query-only references.
+      return line.replace(/URI=("([^"]+)"|'([^']+)')/g, (_match, quoted: string, double: string, single: string) => {
+        const uri = double ?? single ?? "";
+        return `URI="${proxied(uri)}"`;
+      });
     }
-    const abs = t.startsWith("http") ? t : base + t;
-    return proxied(abs);
+    // Every non-comment URI can be either a variant playlist or a media
+    // segment. /hls inspects the upstream response and recursively rewrites
+    // nested playlists, so extensions and signed query strings are safe.
+    return proxied(trimmed);
   }).join("\n");
 }
 
@@ -418,7 +426,7 @@ async function handleSavefiles(code: string, selfBase: string): Promise<Response
 }
 
 // GET /hls?u=<abs>&r=<referer> → proxy a variant playlist (rewritten) or a segment (streamed).
-async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFlag = false): Promise<Response> {
+async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFlag = false, req?: Request): Promise<Response> {
   let u: URL;
   try {
     u = new URL(rawUrl);
@@ -426,49 +434,59 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
     logErr("hls", `url inválida: ${trunc(rawUrl, 120)}`);
     return jsonError("invalid url", 400);
   }
-  // GoPlay (fuentes gplay): sus CDNs rotan y no están en la allowlist; el
-  // Worker pasa ?gp=1 junto con un Referer de goplay.su (condición doble:
-  // el flag abierto solo sería un proxy público para cualquiera).
-  const gpAllowed = gpFlag && /(^|\.)goplay\.su/i.test(referer || "");
+  const gpAllowed = gpFlag && /(^|\\.)goplay\\.su/i.test(referer || "");
   if (!hlsHostAllowed(u.hostname) && !gpAllowed) {
     logErr("hls", `host no permitido: ${u.hostname}`);
     return jsonError("host not allowed", 403);
   }
   const t0 = performance.now();
-  const tryHeaders = (ua: string): Record<string, string> => ({
-    "User-Agent": ua,
-    "Referer": referer || STREAMHLS_REFERER,
-    "Origin": new URL(referer || STREAMHLS_REFERER).origin,
-  });
+  const method = req?.method === "HEAD" ? "HEAD" : "GET";
+  const range = req?.headers.get("Range");
+  const tryHeaders = (ua: string): Record<string, string> => {
+    const headers: Record<string, string> = {
+      "User-Agent": ua,
+      "Referer": referer || STREAMHLS_REFERER,
+      "Origin": new URL(referer || STREAMHLS_REFERER).origin,
+    };
+    if (range) headers.Range = range;
+    return headers;
+  };
   try {
-    let r = await fetch(rawUrl, { headers: tryHeaders(MOBILE_UA), signal: AbortSignal.timeout(15000) });
-    // Reintento con UA Chrome: la CDN de filelions (lulu) rechaza el móvil
-    // aunque el Referer sea correcto (verificado; Chrome desktop sí pasa).
-    if (!r.ok) {
+    let r = await fetch(rawUrl, { method, headers: tryHeaders(MOBILE_UA), signal: AbortSignal.timeout(20000) });
+    if (!r.ok && r.status !== 206) {
       logErr("hls", `UA móvil → ${r.status}, reintento con Chrome: ${u.hostname}`);
-      r = await fetch(rawUrl, { headers: tryHeaders(CHROME_UA), signal: AbortSignal.timeout(15000) });
+      r = await fetch(rawUrl, { method, headers: tryHeaders(CHROME_UA), signal: AbortSignal.timeout(20000) });
     }
-    if (!r.ok) {
+    if (!r.ok && r.status !== 206) {
       logErr("hls", `FAIL ${u.pathname} → ${r.status} (${ms(t0)})`);
       return new Response(`upstream ${r.status}`, { status: r.status, headers: { "Access-Control-Allow-Origin": "*" } });
     }
     const ct = r.headers.get("Content-Type") || "";
-    const isPlaylist = rawUrl.includes(".m3u8") || ct.includes("mpegurl");
+    const path = u.pathname.toLowerCase();
+    const isPlaylist = /\\.m3u8$/i.test(path) || /mpegurl/i.test(ct);
     if (isPlaylist) {
-      const text = await r.text();
-      log("hls", `playlist ${u.pathname} → ${r.status}, ${text.split("\n").length} líneas (${ms(t0)})`);
-      return cors(rewriteM3u8(text, rawUrl, selfBase, referer || STREAMHLS_REFERER), {
-        headers: { "Content-Type": "application/vnd.apple.mpegurl", "Cache-Control": "no-cache" },
+      const body = await r.text();
+      if (!body.trimStart().startsWith("#EXTM3U")) {
+        return new Response("Upstream playlist URL returned non-HLS content", { status: 415, headers: { "Access-Control-Allow-Origin": "*" } });
+      }
+      log("hls", `playlist ${u.pathname} → ${r.status}, ${body.split("\\n").length} líneas (${ms(t0)})`);
+      return cors(rewriteM3u8(body, r.url || rawUrl, selfBase, referer || STREAMHLS_REFERER), {
+        headers: { "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8", "Cache-Control": "no-cache" },
       });
     }
-    log("hls", `segment ${u.pathname} → ${r.status} ${ct || "video/MP2T"} (${ms(t0)})`);
-    return new Response(r.body, {
-      headers: {
-        "Content-Type": ct || "video/MP2T",
-        "Access-Control-Allow-Origin": "*",
-        "Cache-Control": "public, max-age=3600",
-      },
+    const headers = new Headers({
+      "Content-Type": ct || (/\\.(?:key|bin)$/i.test(path) ? "application/octet-stream" : "video/mp2t"),
+      "Cache-Control": "no-store",
+      "Accept-Ranges": r.headers.get("Accept-Ranges") || "bytes",
+      "Access-Control-Allow-Headers": "Range, Origin, Accept",
+      "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
     });
+    for (const name of ["Content-Length", "Content-Range", "Last-Modified", "ETag"]) {
+      const value = r.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    log("hls", `media ${u.pathname} → ${r.status} ${ct || "video/MP2T"} (${ms(t0)}, range=${!!range})`);
+    return cors(method === "HEAD" ? null : r.body, { status: r.status, headers });
   } catch (e) {
     logErr("hls", `THROW ${u.pathname} → ${errText(e)} (${ms(t0)})`);
     return new Response(String(e), { status: 502, headers: { "Access-Control-Allow-Origin": "*" } });
@@ -507,7 +525,7 @@ async function handler(req: Request): Promise<Response> {
     );
   }
   if (url.pathname === "/hls") {
-    return handleHls(url.searchParams.get("u") || "", url.searchParams.get("r") || "", selfBase, url.searchParams.get("gp") === "1");
+    return handleHls(url.searchParams.get("u") || "", url.searchParams.get("r") || "", selfBase, url.searchParams.get("gp") === "1", req);
   }
   const target = url.searchParams.get("url");
   if (!target) {
