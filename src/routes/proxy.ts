@@ -141,7 +141,7 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
   } catch {
     return new Response("Invalid embed URL", { status: 400 });
   }
-  if (!/^https?:$/.test(parsed.protocol) || !/streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|filemoon|earnvid|abyss|odnoklassniki|ok\.ru|uqload|lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(parsed.hostname)) {
+  if (!/^https?:$/.test(parsed.protocol) || !/streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|filemoon|earnvid|morencius|bysevepoin|abyss|odnoklassniki|ok\.ru|uqload|lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(parsed.hostname)) {
     return new Response("Embed host not allowed", { status: 403 });
   }
   let media: { url: string; isHls: boolean } | null = null;
