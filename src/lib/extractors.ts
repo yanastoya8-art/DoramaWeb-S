@@ -560,6 +560,26 @@ export async function addEmbedStreams(args: {
     return true;
   }
 
+  // DoramaExpress tabs include Filemoon, Earnvid, Abyss and Ok.ru. Resolve
+  // their HLS/MP4 metadata through the Worker proxy; unresolved pages remain
+  // browser links rather than being mislabeled as Byse.
+  const genericHost = ["filemoon", "earnvid", "abyss", "odnoklassniki", "ok.ru"].some((host) =>
+    embed.toLowerCase().includes(host)
+  );
+  if (genericHost) {
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
+    add({
+      url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}`,
+      name: `${label} HLS/MP4`,
+      title: `▶ ${hostFromEmbed(embed)} — ${label}`,
+      behaviorHints: {
+        notWebReady: false,
+        bingeGroup: `${prefix}-generic-embed`,
+      },
+    });
+    return true;
+  }
+
   // BYSE_SHAPE_RE (familia byse, detectada por forma de API y NO por nombre):
   // rama de ÚLTIMA opción — otras familias (streamwish/dood/streamtape) usan
   // /e/ también, así que solo se evalúa cuando ninguna matcheó. El relay Deno
