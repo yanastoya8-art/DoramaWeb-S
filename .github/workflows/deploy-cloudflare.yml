@@ -92,6 +92,19 @@ jobs:
             throw new Error("Web install page check failed");
           }
           console.log("Web install page: OK");
+          for (const stream of direct) {
+            const route = new URL(stream.url);
+            const embed = route.searchParams.get("url");
+            console.log("Direct route:", stream.name ?? "source", route.hostname + route.pathname, embed ? "embed=" + new URL(embed).hostname + new URL(embed).pathname : "");
+            if (embed) {
+              try {
+                const eu = new URL(embed);
+                const page = await fetch(embed, { headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36", "Referer": eu.origin + "/" }, signal: AbortSignal.timeout(8000) });
+                const html = await page.text();
+                console.log("Embed probe:", eu.hostname, "HTTP", page.status, "type", page.headers.get("content-type"), "html:", html.slice(0, 220).replace(/\\s+/g, " "));
+              } catch (error) { console.log("Embed probe failed:", String(error).slice(0, 160)); }
+            }
+          }
           let playable = 0;
           for (const stream of direct) {
             const headers = stream.behaviorHints?.proxyHeaders?.request ?? {};
