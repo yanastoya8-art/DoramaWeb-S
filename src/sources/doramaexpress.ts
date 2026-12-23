@@ -28,9 +28,10 @@ class DoramaExpressSource extends SourceBase {
   }
 
   protected buildListUrl(page: number): string {
+    // The site uses the singular /serie/ route (not /series/).
     return page > 1
-      ? `${DORAMAEXPRESS_BASE}/series/page/${page}/`
-      : `${DORAMAEXPRESS_BASE}/series/`;
+      ? `${DORAMAEXPRESS_BASE}/serie/page/${page}/`
+      : `${DORAMAEXPRESS_BASE}/serie/`;
   }
 
   protected parseCards(html: string): SourceCard[] {
