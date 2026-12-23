@@ -307,11 +307,19 @@ function mediaFromSourcesArray(source: string): { url: string; isHls: boolean } 
   const match = source.match(/\bsources\s*[:=]\s*(\[[\s\S]*?\])(?=\s*[,;)}]|$)/i);
   if (!match) return null;
   const block = match[1];
-  const candidates = [...block.matchAll(/(?:file|src|url)?\s*[:=]?\s*["'](https?:\/\/[^"'\s<>]+)["']/gi)]
-    .map((item) => item[1])
-    .filter((url) => !isDecoyUrl(url));
-  const selected = candidates.find((url) => /\.m3u8(?:$|[?#])/i.test(url))
-    || candidates.find((url) => /\.mp4(?:$|[?#])/i.test(url));
+  const objects = [...block.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]);
+  for (const object of objects) {
+    const url = object.match(/(?:file|src|url)\s*:\s*["']([^"']+)["']/i)?.[1];
+    if (!url || !/^https?:\/\//i.test(url) || isDecoyUrl(url)) continue;
+    const type = object.match(/type\s*:\s*["']([^"']+)["']/i)?.[1]?.toLowerCase() || "";
+    const isHls = /\.m3u8(?:$|[?#])/i.test(url) || /mpegurl|m3u8|hls/.test(type);
+    const isMp4 = /\.mp4(?:$|[?#])/i.test(url) || /video\/mp4/.test(type);
+    if (isHls || isMp4) return { url, isHls };
+  }
+  // Older Uqload players use sources: ["https://..."].
+  const strings = [...block.matchAll(/["'](https?:\/\/[^"'\s<>]+)["']/gi)].map((m) => m[1]);
+  const selected = strings.find((url) => /\.m3u8(?:$|[?#])/i.test(url) && !isDecoyUrl(url))
+    || strings.find((url) => /\.mp4(?:$|[?#])/i.test(url) && !isDecoyUrl(url));
   return selected ? { url: selected, isHls: /\.m3u8(?:$|[?#])/i.test(selected) } : null;
 }
 
