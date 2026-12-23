@@ -81,9 +81,11 @@ jobs:
           if (!episode?.id) throw new Error("My Demon metadata returned no episode IDs");
           const streamResult = await get("/stream/series/" + encodeURIComponent(episode.id) + ".json");
           const streams = streamResult.streams ?? [];
+          const diagnostic = await get("/debug-extract?id=" + encodeURIComponent(episode.id));
           const direct = streams.filter(s => typeof s.url === "string" && /^https?:\/\//i.test(s.url));
           console.log("First episode:", episode.title ?? episode.id);
           console.log("Streams returned:", streams.length, "| direct HTTP(S) URLs:", direct.length);
+          console.log("Source diagnostics:", JSON.stringify(diagnostic.sources ?? diagnostic));
           for (const stream of direct) console.log("Direct:", stream.name ?? stream.title ?? "source", /\.m3u8(?:$|\?)/i.test(stream.url) ? "HLS" : /\.mp4(?:$|\?)/i.test(stream.url) ? "MP4" : "HTTP");
           console.log("Health:", JSON.stringify(health));
           NODE
