@@ -275,7 +275,7 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
   }
   if (!media) {
     try {
-      const html = await fetchHtml(embed, env);
+      const html = await fetchHtml(embed, env, { allowShort: true });
       media = findMediaUrl(html);
     } catch { /* extraction failed; return a clean 502 */ }
   }
