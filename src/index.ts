@@ -123,7 +123,7 @@ button.addEventListener("click",async()=>{try{await navigator.clipboard.writeTex
   if (path === "/proxy/streamwish") return proxyStreamwish(request, url, env);
   if (path === "/proxy/mp4") return proxyMp4(request, url);
   if (path === "/proxy/m3u8") return proxyM3u8(request, url);
-  if (path === "/proxy/seg") return proxySeg(url);
+  if (path === "/proxy/seg") return proxySeg(request, url);
 
   return new Response("Not found", { status: 404, headers: CORS });
 }
