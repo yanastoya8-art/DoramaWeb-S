@@ -490,7 +490,7 @@ export async function addEmbedStreams(args: {
   // All direct progressive files must use the same Worker relay as KissKH.
   // Stremio does not consistently send the provider's Referer, and many
   // hosts reject direct playback or byte-range seeks without it.
-  const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+  const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "")
   const relayDirectMp4 = (mediaUrl: string, group: string, hostLabel: string) => {
     const target = new URL("/proxy/mp4", workerBase);
     target.searchParams.set("url", mediaUrl);
