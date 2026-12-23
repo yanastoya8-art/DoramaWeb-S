@@ -304,7 +304,7 @@ function decodeHtmlEntitiesForMedia(value: string): string {
 }
 
 function mediaFromSourcesArray(source: string): { url: string; isHls: boolean } | null {
-  const match = source.match(/\bsources\s*[:=]\s*(\[[\s\S]*?\])\s*[,;}]/i);
+  const match = source.match(/\bsources\s*[:=]\s*(\[[\s\S]*?\])(?=\s*[,;)}]|$)/i);
   if (!match) return null;
   const block = match[1];
   const candidates = [...block.matchAll(/(?:file|src|url)?\s*[:=]?\s*["'](https?:\/\/[^"'\s<>]+)["']/gi)]
