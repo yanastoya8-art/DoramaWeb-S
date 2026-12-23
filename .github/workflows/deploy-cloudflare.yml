@@ -73,6 +73,8 @@ jobs:
           }
           const manifest = await get("/manifest.json");
           if (!manifest.resources?.includes("stream")) throw new Error("Manifest has no stream resource");
+          const providerHealth = await get("/debug-all?n=2");
+          console.log("Provider health:", JSON.stringify((providerHealth.results ?? []).map(row => ({ source: row.source, catalogOk: row.catalogOk, episodiosEncontrados: row.episodiosEncontrados, streams: row.streams?.length ?? row.sample?.length ?? 0, sample: row.sample?.slice?.(0, 2) ?? [] }))));
           const detail = await get("/meta/series/tmdb:218539.json");
           const meta = detail.meta;
           if (!meta) throw new Error("TMDB metadata lookup failed for My Demon (TMDB 218539): " + JSON.stringify(detail));
