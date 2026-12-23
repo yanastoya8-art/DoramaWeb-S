@@ -4,7 +4,7 @@ import type { Env } from "../lib/types";
 import { MOBILE_UA, netFetch } from "../lib/http";
 
 const EMBED_HOST_RE =
-  /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|filemoon|earnvid|morencius|bysevepoin|abyss|odnoklassniki|ok\\.ru|uqload|lulustream|luluvdo|luluvido|luluvid|lulu\\.st|dood|do7go|playmogo|ds2play|dsvplay|mp4upload|hexload|savefiles|streamhls|pixeldrain/i;
+  /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|filemoon|earnvid|morencius|bysevepoin|abyss|odnoklassniki|ok\.ru|uqload|lulustream|luluvdo|luluvido|luluvid|lulu\.st|dood|do7go|playmogo|ds2play|dsvplay|mp4upload|hexload|savefiles|streamhls|pixeldrain/i;
 
 function proxyHeaders(referer: string) {
   return {
@@ -20,9 +20,9 @@ function resolvePlaylistUri(uri: string, playlistUrl: string): string {
 
 function isPlaylistUrl(value: string): boolean {
   try {
-    return /\\.m3u8$/i.test(new URL(value).pathname);
+    return /\.m3u8$/i.test(new URL(value).pathname);
   } catch {
-    return /\\.m3u8(?:$|[?#])/i.test(value);
+    return /\.m3u8(?:$|[?#])/i.test(value);
   }
 }
 
@@ -51,7 +51,7 @@ export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
     if (!r.ok) return new Response(`Upstream ${r.status}`, { status: r.status });
     const playlist = await r.text();
     const isMaster = playlist.includes("#EXT-X-STREAM-INF");
-    const rewritten = playlist.split(/\\r?\\n/).map((line) => {
+    const rewritten = playlist.split(/\r?\n/).map((line) => {
       const trimmed = line.trim();
       if (!trimmed) return line;
       if (trimmed.startsWith("#")) {
@@ -61,7 +61,7 @@ export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
         });
       }
       return proxied(resolvePlaylistUri(trimmed, source.toString()), isMaster);
-    }).join("\\n");
+    }).join("\n");
     return new Response(rewritten, {
       headers: {
         "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8",
@@ -107,7 +107,7 @@ function validPublicMediaUrl(value: string): URL | null {
     if (!host || host === "localhost" || host.endsWith(".localhost") ||
         host.endsWith(".local") || host.endsWith(".internal") ||
         host.endsWith(".test") || host.endsWith(".invalid") ||
-        /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host) || host.includes(":")) return null;
+        /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(":")) return null;
     if (parsed.port && parsed.port !== "443") return null;
     return parsed;
   } catch {
@@ -162,7 +162,7 @@ export async function proxyMp4(request: Request, url: URL): Promise<Response> {
     const r = await fetchMediaWithSafeRedirects(mediaUrl, proxyHeaders(embed.toString()), request.headers.get("Range"));
     if (!r.ok && r.status !== 206) return new Response(`Upstream ${r.status}`, { status: r.status });
     const contentType = (r.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
-    const looksMp4 = /\\.mp4$/i.test(new URL(r.url || mediaUrl).pathname) ||
+    const looksMp4 = /\.mp4$/i.test(new URL(r.url || mediaUrl).pathname) ||
       contentType === "video/mp4" || contentType === "application/octet-stream";
     if (!looksMp4) return new Response("Resolved URL did not return an MP4-compatible media response", { status: 415 });
     const out = new Headers();
