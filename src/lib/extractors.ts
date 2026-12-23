@@ -297,7 +297,22 @@ function decodeHtmlEntitiesForMedia(value: string): string {
     .replace(/&amp;/gi, "&")
     .replace(/&#x2f;|&#47;/gi, "/")
     .replace(/&#x3a;|&#58;/gi, ":")
+    .replace(/\\u0026/gi, "&")
+    .replace(/\\u003d/gi, "=")
+    .replace(/\\u002f/gi, "/")
     .replace(/\\\//g, "/");
+}
+
+function mediaFromSourcesArray(source: string): { url: string; isHls: boolean } | null {
+  const match = source.match(/\\bsources\\s*[:=]\\s*(\\[[\\s\\S]*?\\])\\s*[,;}]/i);
+  if (!match) return null;
+  const block = match[1];
+  const candidates = [...block.matchAll(/(?:file|src|url)?\\s*[:=]?\\s*["'](https?:\\/\\/[^"'\\s<>]+)["']/gi)]
+    .map((item) => item[1])
+    .filter((url) => !isDecoyUrl(url));
+  const selected = candidates.find((url) => /\\.m3u8(?:$|[?#])/i.test(url))
+    || candidates.find((url) => /\\.mp4(?:$|[?#])/i.test(url));
+  return selected ? { url: selected, isHls: /\\.m3u8(?:$|[?#])/i.test(selected) } : null;
 }
 
 export function findMediaUrl(html: string): { url: string; isHls: boolean } | null {
@@ -325,11 +340,9 @@ export function findMediaUrl(html: string): { url: string; isHls: boolean } | nu
   if (taggedMedia && !isDecoyUrl(taggedMedia)) {
     return { url: taggedMedia, isHls: /\.m3u8(?:$|\?)/i.test(taggedMedia) };
   }
-  // Uqload exposes its media URL in a JWPlayer-style sources array.
-  const sourceArray = source.match(/sources\s*:\s*\[\s*["'](https?:\/\/[^"']+)["']/i)?.[1];
-  if (sourceArray && !isDecoyUrl(sourceArray)) {
-    return { url: sourceArray, isHls: /\.m3u8(?:$|\?)/i.test(sourceArray) };
-  }
+  // Uqload uses JWPlayer sources as either string arrays or objects.
+  const sourceArray = mediaFromSourcesArray(source);
+  if (sourceArray) return sourceArray;
   const m3u8 = firstRealMatch(
     source,
     /https?:\/\/[^"'\s\\<>]+\.m3u8[^"'\s\\<>]*/
