@@ -413,36 +413,48 @@ export async function addEmbedStreams(args: {
   // (StreamWish / LuluStream); el relay Deno sigue siendo el camino
   // principal porque su reescritura HLS ya está verificada en producción.
   if (STREAMWISH_HOSTS_RE.test(embed)) {
-    const mf = !denoBase ? mediaflowFromEnv(env) : null;
+    const mf = mediaflowFromEnv(env);
     const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
-    // StreamWish/Lulu HLS tokens and segments can be tied to the resolver's
-    // egress IP. Resolve and rewrite them on the configured stable Deno IP.
-    // The Worker resolver is a fallback only when the Deno relay is absent.
-    const streamUrl = denoBase
-      ? `${denoBase}/streamwish?url=${encodeURIComponent(embed)}`
-      : workerBase
-        ? `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}`
-        : mf
-          ? mediaflowExtractorUrl(
-              mf,
-              /lulustream|luluvdo|luluvido|lulu\\.st/i.test(embed) ? "LuluStream" : "StreamWish",
-              embed,
-              "m3u8"
-            )
-          : "";
-    if (streamUrl) {
+    const isLulu = /lulustream|luluvdo|luluvido|lulu\\.st/i.test(embed);
+    const title = isLulu ? "lulu" : "streamwish";
+    // Try the stable Deno egress first, but also expose the independent
+    // Worker resolver as a real fallback. Previously choosing Deno exclusively
+    // meant a single Deno-side fetch/DNS failure killed every StreamWish mirror.
+    if (denoBase) {
       add({
-        url: streamUrl,
-        name: `${label} HLS`,
-        title: `▶ streamwish — ${label}`,
+        url: `${denoBase}/streamwish?url=${encodeURIComponent(embed)}`,
+        name: `${label} HLS (Deno)`,
+        title: `▶ ${title} — ${label} [Deno]`,
         behaviorHints: {
           notWebReady: false,
           filename: `${epSlug}.m3u8`,
           bingeGroup: `${prefix}-streamwish`,
         },
       });
-    } else {
-      ext();
+    }
+    if (workerBase) {
+      add({
+        url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}&format=hls`,
+        name: `${label} HLS (Worker)`,
+        title: `▶ ${title} — ${label} [Worker]`,
+        behaviorHints: {
+          notWebReady: false,
+          filename: `${epSlug}.m3u8`,
+          bingeGroup: `${prefix}-streamwish-worker`,
+        },
+      });
+    }
+    if (!denoBase && !workerBase && mf) {
+      add({
+        url: mediaflowExtractorUrl(mf, isLulu ? "LuluStream" : "StreamWish", embed, "m3u8"),
+        name: `${label} HLS`,
+        title: `▶ ${title} — ${label}`,
+        behaviorHints: {
+          notWebReady: false,
+          filename: `${epSlug}.m3u8`,
+          bingeGroup: `${prefix}-streamwish`,
+        },
+      });
     }
     return true;
   }
