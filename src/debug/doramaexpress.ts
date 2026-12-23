@@ -17,6 +17,7 @@ export async function debugDoramaExpress(url: URL, env: Env): Promise<Response> 
       .slice(0, 30);
     const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "";
     const sourceResult = await doramaExpressSource.getStreams("dexpress:" + slug, env);
+    void inspect;
     return json({ page, htmlLength: html.length, title, hosts, snippets, inspect, sourceStreamCount: sourceResult.streams.length, sourceStreams: sourceResult.streams });
   } catch (e) {
     return json({ page, error: String(e).slice(0, 500) });
