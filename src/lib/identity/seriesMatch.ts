@@ -13,7 +13,7 @@ import { scoreTitle, searchVariants } from "../titleMatch";
 // episodio pedido. Sustituye al título deducido del slug, que solo funcionaba
 // cuando el slug de origen estaba en el mismo idioma que el sitio destino.
 //
-// Caché por fuente + identidad (no por título): `seriesmap:v3:{prefix}:{key}`
+// Caché por fuente + identidad (no por título): `seriesmap:v4:{prefix}:{key}`
 // guarda el mapa completo {SxE → id de episodio} de la serie, así los
 // episodios siguientes de la misma serie son 1 lectura de KV.
 
@@ -85,8 +85,8 @@ export async function resolveSourceEpisode(
   env: Env
 ): Promise<SourceEpisodeResolution> {
   const kv = env?.STREAM_CACHE;
-  const mapKey = `seriesmap:v3:${def.prefix}:${identity.key}`;
-  const negKey = `seriesmap:v3nx:${def.prefix}:${identity.key}`;
+  const mapKey = `seriesmap:v4:${def.prefix}:${identity.key}`;
+  const negKey = `seriesmap:v4nx:${def.prefix}:${identity.key}`;
   const sxEKey = `${sxe.s}x${sxe.e}`;
 
   if (kv) {
@@ -103,11 +103,9 @@ export async function resolveSourceEpisode(
       if (kv) await cacheSet(negKey, true, NEG_TTL, kv);
       return { id: null, reason: "no-series" };
     }
-    const meta = await def.getMeta(
-      seriesId,
-      (env.TMDB_KEY || "").trim(),
-      env
-    );
+    // This lookup only needs episode numbers; skip the extra TMDB title search
+    // inside source getMeta to keep the per-provider resolution budget focused.
+    const meta = await def.getMeta(seriesId, "", env);
     const videos: any[] = meta?.meta?.videos || [];
     const map: Record<string, string> = {};
     for (const v of videos) {
@@ -149,7 +147,9 @@ export async function resolveEpisodeResolutions(
   budgetMs: number = RESOLVE_TOTAL_BUDGET_MS
 ): Promise<Map<string, SourceEpisodeResolution>> {
   const out = new Map<string, SourceEpisodeResolution>();
-  const targets = SOURCES.filter((s) => !skip.has(s.prefix));
+  const targets = SOURCES.filter((s) => !skip.has(s.prefix)).sort((a, b) =>
+    a.prefix === "dexpress" ? -1 : b.prefix === "dexpress" ? 1 : 0
+  );
   let timer: ReturnType<typeof setTimeout> | undefined;
   const work = mapLimit(targets, CONCURRENCY, async (def) => {
     const res = await withTimeout(
