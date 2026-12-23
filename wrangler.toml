@@ -20,6 +20,7 @@ enabled = true
 # For local development (deno task dev in deno/):
 # FETCH_PROXY_URL = "http://localhost:8000/fetch"
 FETCH_PROXY_URL = "https://stremio-doramas.jbr1989.deno.net/fetch"
+WORKER_BASE_URL = "https://stremio-doramas.yana-stoya8.workers.dev"
 
 # Relay mediaflow-proxy-light self-hosted (Docker). Opcional: sin
 # MEDIAFLOW_URL el Worker usa denoBase/externalUrl como antes. En local se
