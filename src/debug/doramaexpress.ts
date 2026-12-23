@@ -1,6 +1,7 @@
 import { Env } from "../lib/types";
 import { json } from "../lib/http";
 import { fetchHtml } from "../lib/fetchHtml";
+import { doramaExpressSource } from "../sources/doramaexpress";
 
 export async function debugDoramaExpress(url: URL, env: Env): Promise<Response> {
   const slug = url.searchParams.get("slug") || "mi-adorable-demonio-1x1";
@@ -14,7 +15,8 @@ export async function debugDoramaExpress(url: URL, env: Env): Promise<Response> 
       .filter((host) => /earnvid|filemoon|dood|uqload|lulu|abyss|ok[.]ru|odnoklassniki/i.test(host))
       .slice(0, 30);
     const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "";
-    return json({ page, htmlLength: html.length, title, hosts, snippets });
+    const sourceResult = await doramaExpressSource.getStreams("dexpress:" + slug, env);
+    return json({ page, htmlLength: html.length, title, hosts, snippets, sourceStreamCount: sourceResult.streams.length, sourceStreams: sourceResult.streams });
   } catch (e) {
     return json({ page, error: String(e).slice(0, 500) });
   }
