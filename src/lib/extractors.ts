@@ -402,7 +402,7 @@ export async function addEmbedStreams(args: {
   // principal porque su reescritura HLS ya está verificada en producción.
   if (STREAMWISH_HOSTS_RE.test(embed)) {
     const mf = !denoBase ? mediaflowFromEnv(env) : null;
-    const workerBase = (env?.WORKER_BASE_URL || "").trim().replace(/\\/+$/, "");
+    const workerBase = (env?.WORKER_BASE_URL || "").trim().replace(/\/+$/, "");
     if (workerBase) {
       add({
         url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}`,
