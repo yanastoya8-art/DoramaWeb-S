@@ -86,6 +86,27 @@ jobs:
           console.log("First episode:", episode.title ?? episode.id);
           console.log("Streams returned:", streams.length, "| direct HTTP(S) URLs:", direct.length);
           console.log("Source diagnostics:", JSON.stringify(diagnostic.sources ?? diagnostic));
+          const rootPage = await fetch(base + "/");
+          const rootHtml = await rootPage.text();
+          if (!rootPage.ok || !rootHtml.includes("/manifest.json") || !rootHtml.includes("Copy URL")) {
+            throw new Error("Web install page check failed");
+          }
+          console.log("Web install page: OK");
+          let playable = 0;
+          for (const stream of direct) {
+            const headers = stream.behaviorHints?.proxyHeaders?.request ?? {};
+            try {
+              const media = await fetch(stream.url, { headers, signal: AbortSignal.timeout(10000) });
+              const body = await media.text();
+              const hls = /\\.m3u8(?:$|\\?)/i.test(stream.url) || body.trimStart().startsWith("#EXTM3U");
+              const valid = media.ok && (!hls || body.includes("#EXTM3U"));
+              console.log("Playback probe:", stream.name ?? "source", new URL(stream.url).hostname, "HTTP", media.status, hls ? "HLS" : "HTTP/MP4", valid ? "valid" : "not validated");
+              if (valid) playable++;
+            } catch (error) {
+              console.log("Playback probe failed:", stream.name ?? "source", String(error).slice(0,180));
+            }
+          }
+          console.log("Verified reachable direct streams:", playable, "/", direct.length);
           for (const stream of direct) console.log("Direct:", stream.name ?? stream.title ?? "source", /\.m3u8(?:$|\?)/i.test(stream.url) ? "HLS" : /\.mp4(?:$|\?)/i.test(stream.url) ? "MP4" : "HTTP");
           console.log("Health:", JSON.stringify(health));
           NODE
