@@ -107,22 +107,3 @@ export async function getStreams(rawId: string, env: Env) {
 
   return { streams, sources };
 }
-
-/** Filas informativas del final de la lista de streams: una por fuente
- *  consultada que no devolvió ni un stream.
- *
- *  Stremio exige una fuente válida en cada stream (stremio-core deserializa
- *  StreamSource con un enum untagged: url / externalUrl / infoHash / ytId):
- *  un objeto sin ninguna de ellas invalida la lista ENTERA, así que la fila
- *  lleva `externalUrl` a la web del sitio. Solo `title`, nunca también
- *  `description`: son alias serde y un objeto con ambos también rompe el
- *  parseo (ver CLAUDE.md). */
-export function sourceRows(sources: SourceStreamStatus[]) {
-  return sources
-    .filter((s) => s.count === 0)
-    .map((s) => ({
-      name: s.label,
-      title: s.ok ? "❌ No devuelve nada" : "⚠️ Error o timeout",
-      externalUrl: s.siteUrl,
-    }));
-}
