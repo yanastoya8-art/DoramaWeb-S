@@ -58,6 +58,17 @@ describe("extractors puros", () => {
       isHls: true,
     });
 
+    // Uqload also uses object-based sources arrays and can offer multiple
+    // formats/qualities. Prefer the actual HLS/MP4 media field, not a poster.
+    expect(findMediaUrl('player.setup({sources:[{file:"https://cdn.uqload.test/video.mp4",type:"video/mp4"},{file:"https://cdn.uqload.test/master.m3u8",type:"application/x-mpegURL"}]})')).toEqual({
+      url: "https://cdn.uqload.test/master.m3u8",
+      isHls: true,
+    });
+    expect(findMediaUrl('player.setup({sources:[{file:"https://cdn.uqload.test/video.mp4",type:"video/mp4"}]})')).toEqual({
+      url: "https://cdn.uqload.test/video.mp4",
+      isHls: false,
+    });
+
     const packed = `eval(function(p,a,c,k,e,d){return p}('file: "https://cdn.example/packed/master.m3u8"',36,0,''.split('|')))`;
     expect(findMediaUrl(packed)).toEqual({
       url: "https://cdn.example/packed/master.m3u8",
