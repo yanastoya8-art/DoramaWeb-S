@@ -76,24 +76,35 @@ export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
 }
 
 /** HLS segment/key passthrough. */
-export async function proxySeg(url: URL): Promise<Response> {
+export async function proxySeg(request: Request, url: URL): Promise<Response> {
   const segUrl = url.searchParams.get("url");
   const referer = url.searchParams.get("ref") || "https://doramasflix.in/";
   if (!segUrl) return new Response("Missing url", { status: 400 });
   try {
     const target = new URL(segUrl);
     if (!/^https?:$/.test(target.protocol)) return new Response("Invalid segment URL", { status: 400 });
-    const r = await netFetch("direct", target.toString(), { headers: proxyHeaders(referer) });
-    if (!r.ok) return new Response(`Upstream ${r.status}`, { status: r.status });
+    const requestHeaders = proxyHeaders(referer);
+    const range = request.headers.get("Range");
+    if (range) requestHeaders["Range"] = range;
+    const r = await netFetch("direct", target.toString(), {
+      headers: requestHeaders,
+      redirect: "follow",
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!r.ok && r.status !== 206) return new Response(`Upstream ${r.status}`, { status: r.status });
     const headers = new Headers({
       "Content-Type": r.headers.get("Content-Type") || "video/MP2T",
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Headers": "Range, Origin, Accept",
-      "Cache-Control": "public, max-age=3600",
+      "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
+      "Cache-Control": "no-store",
+      "Accept-Ranges": r.headers.get("Accept-Ranges") || "bytes",
     });
-    const length = r.headers.get("Content-Length");
-    if (length) headers.set("Content-Length", length);
-    return new Response(r.body, { headers });
+    for (const key of ["Content-Length", "Content-Range", "Last-Modified", "ETag"]) {
+      const value = r.headers.get(key);
+      if (value) headers.set(key, value);
+    }
+    return new Response(request.method === "HEAD" ? null : r.body, { status: r.status, headers });
   } catch (e) {
     return new Response(String(e), { status: 502 });
   }
@@ -196,8 +207,14 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
     return new Response("Embed host not allowed", { status: 403 });
   }
   let media: { url: string; isHls: boolean } | null = null;
-  const master = await extractStreamwish(embed);
-  if (master) media = { url: master, isHls: true };
+  // The packed-JS extractor is specific to StreamWish/Lulu mirrors. Running
+  // it against unrelated hosts (OK.ru, Filemoon, Morencius, Abyss, Uqload)
+  // can misread unrelated page scripts as a StreamWish playlist.
+  const streamwishHost = /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|luluvid|lulu\\.st/i.test(parsed.hostname);
+  if (streamwishHost) {
+    const master = await extractStreamwish(embed);
+    if (master) media = { url: master, isHls: true };
+  }
   if (!media) {
     try {
       const html = await fetchHtml(embed, env);
