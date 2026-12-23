@@ -354,7 +354,7 @@ export async function addEmbedStreams(args: {
   /** Env opcional: lo usa la ramas que pueden pasar por Browser Rendering. */
   env?: Env;
 }): Promise<boolean> {
-  const { embed, epSlug, label, prefix, denoBase, add, hostFallback, env } =
+  const { embed, epSlug, label, prefix, denoBase, add, env } =
     args;
   // Do not return browser-only embed pages as if they were streams.
   // Unsupported or unresolved providers are omitted from Stremio's player list.
