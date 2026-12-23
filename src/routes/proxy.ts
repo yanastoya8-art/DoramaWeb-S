@@ -315,7 +315,7 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
   // The packed-JS extractor is specific to StreamWish/Lulu mirrors. Running
   // it against unrelated hosts (OK.ru, Filemoon, Morencius, Abyss, Uqload)
   // can misread unrelated page scripts as a StreamWish playlist.
-  const streamwishHost = /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|luluvid|lulu\\.st/i.test(parsed.hostname);
+  const streamwishHost = /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(parsed.hostname);
   if (streamwishHost) {
     const master = await extractStreamwish(embed);
     if (master) media = { url: master, isHls: true };
