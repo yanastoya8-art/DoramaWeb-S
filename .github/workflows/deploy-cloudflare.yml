@@ -47,15 +47,17 @@ jobs:
           test -n "$KV_ID" || (echo "Could not resolve/create KV namespace"; cat /tmp/kv-create.txt 2>/dev/null || true; exit 1)
           sed -i -E "s/(id[[:space:]]*=[[:space:]]*)\"?[a-f0-9]{32}\"?/\\1\"$KV_ID\"/" wrangler.toml
           grep -A3 '\[\[kv_namespaces\]\]' wrangler.toml
+      - name: Deploy Worker
+        run: npx wrangler deploy --var "CF_ACCOUNT_ID:$CLOUDFLARE_ACCOUNT_ID"
       - name: Set runtime secrets
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
           test -n "$TMDB_API_KEY" || (echo "Missing GitHub secret TMDB_API_KEY"; exit 1)
-          printf '%s' "$TMDB_API_KEY" | npx wrangler secret put TMDB_KEY
-          printf '%s' "$CLOUDFLARE_API_TOKEN" | npx wrangler secret put CF_API_TOKEN
-      - name: Deploy Worker
-        run: npx wrangler deploy --var "CF_ACCOUNT_ID:$CLOUDFLARE_ACCOUNT_ID"
+          npx wrangler secret delete TMDB_KEY --force || true
+          npx wrangler secret put TMDB_KEY <<< "$TMDB_API_KEY"
+          npx wrangler secret delete CF_API_TOKEN --force || true
+          npx wrangler secret put CF_API_TOKEN <<< "$CLOUDFLARE_API_TOKEN"
       - name: Verify live addon and My Demon streams
         run: |
           node --input-type=module <<'NODE'
