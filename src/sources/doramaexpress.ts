@@ -112,12 +112,6 @@ class DoramaExpressSource extends SourceBase {
   }
 
 
-  /** Debug hook for validating player tabs without running all extractors. */
-  async inspectEpisode(slug: string, env: Env): Promise<{ htmlLength: number; embeds: string[] }> {
-    const html = await this.fetchEpisodePage(slug, env);
-    return { htmlLength: html.length, embeds: await this.extractEmbeds(html, slug, env) };
-  }
-
   protected override filterCards(
     cards: SourceCard[],
     _q: string,
