@@ -107,6 +107,7 @@ jobs:
             }
           }
           console.log("Verified reachable direct streams:", playable, "/", direct.length);
+          if (playable === 0) throw new Error("No verified direct media streams for My Demon; returned links are not playable.");
           for (const stream of direct) { const u = new URL(stream.url); const embed = u.searchParams.get("url"); console.log("Direct:", stream.name ?? stream.title ?? "source", u.hostname, u.pathname, embed ? "embed=" + new URL(embed).hostname : ""); }
           console.log("Health:", JSON.stringify(health));
           NODE
