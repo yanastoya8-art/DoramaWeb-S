@@ -107,6 +107,6 @@ jobs:
             }
           }
           console.log("Verified reachable direct streams:", playable, "/", direct.length);
-          for (const stream of direct) console.log("Direct:", stream.name ?? stream.title ?? "source", /\.m3u8(?:$|\?)/i.test(stream.url) ? "HLS" : /\.mp4(?:$|\?)/i.test(stream.url) ? "MP4" : "HTTP");
+          for (const stream of direct) { const u = new URL(stream.url); const embed = u.searchParams.get("url"); console.log("Direct:", stream.name ?? stream.title ?? "source", u.hostname, u.pathname, embed ? "embed=" + new URL(embed).hostname : ""); }
           console.log("Health:", JSON.stringify(health));
           NODE
