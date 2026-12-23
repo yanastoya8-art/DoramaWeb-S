@@ -509,7 +509,7 @@ class PandramaSource extends SourceBase {
 
       // Progressive MP4 sources need the same range-aware relay as
       // MP4Upload; direct CDN links lose the Pandrama Referer in Stremio.
-      if (/\\.mp4(?:$|[?#])/i.test(src) || String(v.type || "").toLowerCase() === "mp4") {
+      if (/\.mp4(?:$|[?#])/i.test(src) || String(v.type || "").toLowerCase() === "mp4") {
         const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
         const relay = new URL("/proxy/mp4", workerBase);
         relay.searchParams.set("url", src);
