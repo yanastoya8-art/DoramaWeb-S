@@ -107,6 +107,10 @@ export async function proxyMp4(request: Request, url: URL): Promise<Response> {
   const referer = url.searchParams.get("ref") || "https://doramaexpress.com/";
   if (!mediaUrl) return new Response("Missing url", { status: 400 });
   try {
+    const host = new URL(mediaUrl).hostname;
+    if (!/(dood|do7go|playmogo|ds2play|dsvplay)/i.test(host)) return new Response("MP4 host not allowed", { status: 403 });
+  } catch { return new Response("Invalid media URL", { status: 400 }); }
+  try {
     const headers: Record<string, string> = { ...proxyHeaders(referer) };
     const range = request.headers.get("Range");
     if (range) headers.Range = range;
