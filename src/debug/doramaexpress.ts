@@ -9,6 +9,7 @@ export async function debugDoramaExpress(url: URL, env: Env): Promise<Response> 
   try {
     const html = await fetchHtml(page, env);
     const inspect = await doramaExpressSource.inspectEpisode(slug, env);
+    const sourceStreams = await doramaExpressSource.getStreams("dexpress:" + slug, env);
     const sourceResult = await doramaExpressSource.getStreams("dexpress:" + slug, env);
     const snippets = [...html.matchAll(/.{0,180}(?:iframe|player|server|earnvid|filemoon|doodstream|uqload|lulu|abyss|ok[.]ru|data-player|data-src).{0,260}/gi)]
       .slice(0, 20)
