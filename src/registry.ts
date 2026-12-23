@@ -25,6 +25,7 @@ import { kissAsiaSource } from "./sources/kiss/kissasia";
 import { kisskhOrgSource } from "./sources/kiss/kisskhorg";
 import { kisskhClubSource } from "./sources/kiss/kisskhclub";
 import { goplaySource } from "./sources/goplay";
+import { doramaExpressSource } from "./sources/doramaexpress";
 
 /** Entrada del registro: el singleton más los metadatos que necesita el
  *  catálogo consolidado (src/services/alldoramas.ts). */
@@ -64,6 +65,7 @@ const REGISTRY: RegistryEntry[] = [
   { source: kissAsiaSource, page: 24, directoryOrder: 10, enabled: false },
   { source: kisskhOrgSource, page: 24, directoryOrder: 11, enabled: true },
   { source: kisskhClubSource, page: 24, directoryOrder: 12, enabled: true },
+  { source: doramaExpressSource, page: 24, directoryOrder: 15, enabled: true },
   // GoPlay al final: su jar de cookies es manual (secret GOPLAY_COOKIES) — si
   // no está donado, su getCatalog devuelve vacío en segundos.
   { source: goplaySource, page: 24, directoryOrder: 13, enabled: false },
