@@ -83,7 +83,7 @@ export async function proxySeg(request: Request, url: URL): Promise<Response> {
   try {
     const target = new URL(segUrl);
     if (!/^https?:$/.test(target.protocol)) return new Response("Invalid segment URL", { status: 400 });
-    const requestHeaders = proxyHeaders(referer);
+    const requestHeaders: Record<string, string> = proxyHeaders(referer);
     const range = request.headers.get("Range");
     if (range) requestHeaders["Range"] = range;
     const r = await netFetch("direct", target.toString(), {
