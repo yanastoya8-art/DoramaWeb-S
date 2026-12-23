@@ -395,7 +395,7 @@ class PandramaSource extends SourceBase {
         const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
         const playlistUrl = new URL("/proxy/m3u8", workerBase);
         playlistUrl.searchParams.set("url", src);
-        playlistUrl.searchParams.set("ref", PANDRAMA_BASE + "/");
+        playlistUrl.searchParams.set("ref", `${PANDRAMA_BASE}/ver/${videoId}`);
         add({
           url: playlistUrl.toString(),
           name: "Pandrama HLS",
