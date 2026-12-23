@@ -9,7 +9,7 @@ export const CHALLENGE_HOSTS_RE =
  * sondas reales: unresolved con extractStreamwish tal cual).
  * Mantener sincronizada con la allowlist de /streamwish en deno/fetch.ts. */
 export const STREAMWISH_HOSTS_RE =
-  /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|lulu\.st/i;
+  /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|luluvid|lulu\.st/i;
 
 /**.Hosts de la família Dood (do7go/playmogo/dood*): NO son StreamWish — sirven
  * un MP4 progresivo vía pass_md5 y el gate del MP4 es Referer (no IP-bound).
@@ -29,7 +29,7 @@ export const DOOD_HOSTS_RE = /dood|do7go|playmogo|ds2play|dsvplay/i;
  * /api/videos/<code>/embed/details (502 "no compatible" si no es la familia).
  * Mantener sincronizada con la allowlist de /byse en deno/byse.ts. */
 export const BYSE_SHAPE_RE =
-  /^https?:\/\/[^/"']+\/e\/[a-z0-9-]{6,20}(?:$|\/|\?|#)/i;
+  /^https?:\/\/(?:www\.)?(?:[a-z0-9-]+\.)?bysevepoin\.com\/e\/[a-z0-9-]{6,20}(?:$|\/|\?|#)/i;
 
 /** Hosts de reto anti-bot (ver CHALLENGE_HOSTS_RE en README para la tabla con
  *  evidencia): fetchHtml los salta directos con techo corto, sin proxies. */
