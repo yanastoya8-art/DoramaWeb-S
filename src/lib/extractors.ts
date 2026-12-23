@@ -298,6 +298,13 @@ export function findMediaUrl(html: string): { url: string; isHls: boolean } | nu
     const voe = decodeVoe(jm[1].trim());
     if (voe && !isDecoyUrl(voe.url)) return voe;
   }
+  const taggedMedia =
+    html.match(/<(?:video|source)\\b[^>]*src=["'](https?:\\/\\/[^"']+)["']/i)?.[1] ||
+    html.match(/<meta\\b[^>]*(?:property|name)=["']og:video(?::url)?["'][^>]*content=["'](https?:\\/\\/[^"']+)["']/i)?.[1];
+  if (taggedMedia && !isDecoyUrl(taggedMedia)) {
+    return { url: taggedMedia, isHls: /\\.m3u8(?:$|\\?)/i.test(taggedMedia) };
+  }
+
   const m3u8 = firstRealMatch(
     html,
     /https?:\/\/[^"'\s\\<>]+\.m3u8[^"'\s\\<>]*/
