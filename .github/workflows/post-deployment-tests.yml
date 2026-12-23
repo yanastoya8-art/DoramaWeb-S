@@ -1,0 +1,76 @@
+name: Post-deployment playback tests
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Deploy Cloudflare Worker"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stremio-doramas-postdeploy-tests
+  cancel-in-progress: true
+
+jobs:
+  live-tests:
+    # A failed deployment must not run a test against a half-deployed release.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test live health, manifest, My Demon metadata and streams
+        env:
+          BASE_URL: https://stremio-doramas.yana-stoya8.workers.dev
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.BASE_URL;
+          const get = async (path) => {
+            const r = await fetch(base + path, { signal: AbortSignal.timeout(20000) });
+            const body = await r.text();
+            if (!r.ok) throw new Error(path + ' returned HTTP ' + r.status + ': ' + body.slice(0, 300));
+            try { return JSON.parse(body); } catch { throw new Error(path + ' did not return JSON: ' + body.slice(0, 200)); }
+          };
+
+          const health = await get('/_health');
+          if (health.status !== 'alive' || health.kv !== 'bound') throw new Error('Worker health/KV check failed');
+          const manifest = await get('/manifest.json');
+          if (!manifest.resources?.includes('stream')) throw new Error('Manifest does not expose stream resource');
+
+          const detail = await get('/meta/series/tmdb:218539.json');
+          if (!detail.meta?.videos?.length) throw new Error('My Demon metadata has no episodes');
+          const episode = detail.meta.videos.find(v => v.season === 1 && v.episode === 1) ?? detail.meta.videos[0];
+          const result = await get('/stream/series/' + encodeURIComponent(episode.id) + '.json');
+          if (!Array.isArray(result.streams)) throw new Error('Stream endpoint has no streams array');
+
+          const playableCandidates = result.streams.filter(s => typeof s.url === 'string' && /^https?:\/\//i.test(s.url));
+          console.log('Health:', JSON.stringify(health));
+          console.log('My Demon episode:', episode.id, '| streams:', result.streams.length, '| direct candidates:', playableCandidates.length);
+          console.log('Candidates:', JSON.stringify(playableCandidates.map(s => ({name:s.name, title:s.title, host:new URL(s.url).hostname, path:new URL(s.url).pathname}))));
+          if (!playableCandidates.length) throw new Error('No direct media candidates returned for My Demon S1E1');
+
+          let playable = 0;
+          for (const stream of playableCandidates.slice(0, 12)) {
+            try {
+              const response = await fetch(stream.url, {
+                headers: { ...(stream.behaviorHints?.proxyHeaders?.request ?? {}), Range: 'bytes=0-2047' },
+                signal: AbortSignal.timeout(15000)
+              });
+              const type = response.headers.get('content-type') ?? '';
+              const body = await response.text();
+              const isHls = /\.m3u8(?:$|\?)/i.test(stream.url) || type.includes('mpegurl') || body.trimStart().startsWith('#EXTM3U');
+              const isMp4 = type.includes('video/') || response.status === 206 || /\.mp4(?:$|\?)/i.test(stream.url);
+              const ok = response.ok && (isHls ? body.includes('#EXTM3U') : isMp4 && body.length > 0);
+              console.log('Probe:', stream.name, new URL(stream.url).hostname, 'HTTP', response.status, type, ok ? 'MEDIA_OK' : 'NOT_PLAYABLE', body.slice(0, 100).replace(/\s+/g, ' '));
+              if (ok) playable++;
+            } catch (e) {
+              console.log('Probe failed:', stream.name, String(e).slice(0, 200));
+            }
+          }
+          console.log('Verified media candidates:', playable, '/', Math.min(playableCandidates.length, 12));
+          if (!playable) throw new Error('No My Demon S1E1 candidate passed the live HLS/MP4 probe');
+          const root = await fetch(base + '/', { signal: AbortSignal.timeout(15000) });
+          const html = await root.text();
+          if (!root.ok || !html.includes('/manifest.json') || !html.includes('Copy URL')) throw new Error('Web install page check failed');
+          console.log('Post-deployment tests passed.');
+          NODE
