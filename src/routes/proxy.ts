@@ -108,7 +108,7 @@ export async function proxyStreamwish(request: Request, url: URL): Promise<Respo
   } catch {
     return new Response("Invalid embed URL", { status: 400 });
   }
-  if (!/^https?:$/.test(parsed.protocol) || !/streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|lulu\.st/i.test(parsed.hostname)) {
+  if (!/^https?:$/.test(parsed.protocol) || !/streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(parsed.hostname)) {
     return new Response("Embed host not allowed", { status: 403 });
   }
   const master = await extractStreamwish(embed);
