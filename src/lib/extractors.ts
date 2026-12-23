@@ -299,8 +299,8 @@ export function findMediaUrl(html: string): { url: string; isHls: boolean } | nu
     if (voe && !isDecoyUrl(voe.url)) return voe;
   }
   const taggedMedia =
-    html.match(/<(?:video|source)\b[^>]*src=["'](https?:\/\/[^"']+)["']/i)?.[1] ||
-    html.match(/<meta\b[^>]*(?:property|name)=["']og:video(?::url)?["'][^>]*content=["'](https?:\/\/[^"']+)["']/i)?.[1];
+    html.match(/<(?:video|source)\b[^>]*src="([^"]+)"/i)?.[1] ||
+    html.match(/<meta\b[^>]*(?:property|name)="og:video(?::url)?"[^>]*content="([^"]+)"/i)?.[1];
   if (taggedMedia && !isDecoyUrl(taggedMedia)) {
     return { url: taggedMedia, isHls: /\.m3u8(?:$|\?)/i.test(taggedMedia) };
   }
