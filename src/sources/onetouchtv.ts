@@ -565,14 +565,14 @@ export class OneTouchSource extends SourceBase {
       const isDash = src.type === "dash" || /\.mpd/i.test(url);
 
       if (isHls) {
-        // OneTouch media URLs are served from devcorp.me and can require the
-        // same source-side egress/referer for both playlists and segments.
-        // Relay the entire HLS tree through the configured Deno endpoint so
-        // nested playlists, init maps, keys and segments retain that context.
-        const denoBase = denoBaseFromEnv(env);
-        const playableUrl = denoBase
-          ? `${denoBase}/hls?u=${encodeURIComponent(url)}&r=${encodeURIComponent(SITE_URL)}`
-          : url;
+        // Relay the playlist and every nested segment through the add-on
+        // Worker. This keeps the OneTouch site Referer/Origin on segment
+        // requests and rewrites relative variant, key and init-map URLs.
+        const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+        const playlistUrl = new URL("/proxy/m3u8", workerBase);
+        playlistUrl.searchParams.set("url", url);
+        playlistUrl.searchParams.set("ref", SITE_URL);
+        const playableUrl = playlistUrl.toString();
         add({
           url: playableUrl,
           name: `OneTouch (${serverName})`,
