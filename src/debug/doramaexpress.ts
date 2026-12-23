@@ -1,0 +1,20 @@
+import { Env } from "../lib/types";
+import { json } from "../lib/http";
+import { fetchHtml } from "../lib/fetchHtml";
+
+export async function debugDoramaExpress(url: URL, env: Env): Promise<Response> {
+  const slug = url.searchParams.get("slug") || "mi-adorable-demonio-1x1";
+  const page = `https://doramaexpress.com/episodio/${slug}/`;
+  try {
+    const html = await fetchHtml(page, env);
+    const snippets = [...html.matchAll(/.{0,180}(?:iframe|player|server|earnvid|filemoon|doodstream|uqload|lulu|abyss|ok\\.ru|data-player|data-src).{0,260}/gi)]
+      .slice(0, 30)
+      .map((m) => m[0].replace(/\\s+/g, " ").slice(0, 460));
+    const hosts = [...new Set([...html.matchAll(/https?:\\/\\/([^/"'\\s<>]+)/gi)].map((m) => m[1]))]
+      .filter((host) => /earnvid|filemoon|dood|uqload|lulu|abyss|ok\\.ru|odnoklassniki/i.test(host))
+      .slice(0, 30);
+    return json({ page, htmlLength: html.length, title: html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] || "", hosts, snippets });
+  } catch (e) {
+    return json({ page, error: String(e).slice(0, 500) });
+  }
+}
