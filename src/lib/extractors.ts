@@ -579,7 +579,7 @@ export async function addEmbedStreams(args: {
       const html = await fetchHtml(embed, env);
       const media = findMediaUrl(html);
       if (media) {
-        const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+        const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
         const route = media.isHls ? "/proxy/m3u8" : "/proxy/mp4";
         const target = new URL(route, workerBase);
         target.searchParams.set("url", media.url);
