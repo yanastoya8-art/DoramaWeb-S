@@ -304,6 +304,14 @@ export function findMediaUrl(html: string): { url: string; isHls: boolean } | nu
   // OK.ru serializes player configuration as HTML-escaped JSON. Decode
   // entities before scanning so the URL match ends at its closing quote.
   const source = decodeHtmlEntitiesForMedia(html);
+  // StreamWish mirrors often hide the JWPlayer file URL inside Dean Edwards
+  // packed JavaScript. fetchHtml may reach these pages through a browser or
+  // fallback proxy, so unpack here as well as in the direct StreamWish path.
+  const unpacked = unpackPacker(source);
+  if (unpacked && unpacked !== source) {
+    const decoded = findMediaUrl(unpacked);
+    if (decoded) return decoded;
+  }
   const jm = source.match(
     /<script\s+type="application\/json">([\s\S]*?)<\/script>/
   );
