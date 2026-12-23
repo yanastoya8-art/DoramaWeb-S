@@ -1,7 +1,7 @@
 import { extractStreamwish, findMediaUrl } from "../lib/extractors";
 import { fetchHtml } from "../lib/fetchHtml";
 import type { Env } from "../lib/types";
-import { MOBILE_UA, netFetch } from "../lib/http";
+import { CHROME_UA, MOBILE_UA, netFetch } from "../lib/http";
 
 const EMBED_HOST_RE =
   /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|filemoon|earnvid|morencius|bysevepoin|abyss|odnoklassniki|ok\.ru|uqload|lulustream|luluvdo|luluvido|luluvid|lulu\.st|dood|do7go|playmogo|ds2play|dsvplay|mp4upload|hexload|savefiles|streamhls|pixeldrain|kisskh\.org/i;
@@ -128,11 +128,27 @@ export async function proxySeg(request: Request, url: URL): Promise<Response> {
     const requestHeaders: Record<string, string> = proxyHeaders(referer);
     const range = request.headers.get("Range");
     if (range) requestHeaders["Range"] = range;
-    const r = await netFetch("direct", target.toString(), {
+    let r = await netFetch("direct", target.toString(), {
       headers: requestHeaders,
       redirect: "follow",
       signal: AbortSignal.timeout(20000),
     });
+    // OK.ru and some CDN segment hosts advertise Chrome in the signed URL
+    // and reject the default mobile UA with HTTP 400. Retry the segment with
+    // the same desktop UA used by the successful playlist fallback.
+    if (!r.ok && r.status !== 206) {
+      const chromeHeaders: Record<string, string> = {
+        ...requestHeaders,
+        "User-Agent": CHROME_UA,
+        Accept: "*/*",
+      };
+      if (range) chromeHeaders.Range = range;
+      r = await netFetch("direct", target.toString(), {
+        headers: chromeHeaders,
+        redirect: "follow",
+        signal: AbortSignal.timeout(20000),
+      });
+    }
     if (!r.ok && r.status !== 206) return new Response(`Upstream ${r.status}`, { status: r.status });
     const headers = new Headers({
       "Content-Type": r.headers.get("Content-Type") || "video/MP2T",
