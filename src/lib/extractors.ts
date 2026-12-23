@@ -437,24 +437,24 @@ export async function addEmbedStreams(args: {
     // Keep the Worker resolver as an independent fallback path.
     if (denoBase) {
       add({
-        url: \`\${denoBase}/streamwish?url=\${encodeURIComponent(embed)}\`,
-        name: \`\${label} HLS\`,
-        title: \`▶ \${title} — \${label} [Deno]\`,
+        url: `${denoBase}/streamwish?url=${encodeURIComponent(embed)}`,
+        name: `${label} HLS`,
+        title: `▶ ${title} — ${label} [Deno]`,
         behaviorHints: {
           notWebReady: false,
-          filename: \`\${epSlug}.m3u8\`,
-          bingeGroup: \`\${prefix}-streamwish-deno\`,
+          filename: `${epSlug}.m3u8`,
+          bingeGroup: `${prefix}-streamwish-deno`,
         },
       });
     }
     add({
-      url: \`\${workerBase}/proxy/streamwish?url=\${encodeURIComponent(embed)}&format=hls\`,
-      name: \`\${label} HLS\`,
-      title: \`▶ \${title} — \${label} [Worker]\`,
+      url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}&format=hls`,
+      name: `${label} HLS`,
+      title: `▶ ${title} — ${label} [Worker]`,
       behaviorHints: {
         notWebReady: false,
-        filename: \`\${epSlug}.m3u8\`,
-        bingeGroup: \`\${prefix}-streamwish-worker\`,
+        filename: `${epSlug}.m3u8`,
+        bingeGroup: `${prefix}-streamwish-worker`,
       },
     });
     return true;
