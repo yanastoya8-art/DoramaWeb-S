@@ -44,10 +44,28 @@ export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
       target.searchParams.set("ref", referer);
       return target.toString();
     };
-    const r = await netFetch("direct", source.toString(), {
-      headers: proxyHeaders(referer),
+    const requestHeaders = {
+      ...proxyHeaders(referer),
+      Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, application/x-mpegurl, */*;q=0.8",
+    };
+    let r = await netFetch("direct", source.toString(), {
+      headers: requestHeaders,
+      redirect: "follow",
       signal: AbortSignal.timeout(15000),
     });
+    // Some embed CDNs reject the mobile player UA with HTTP 400 while
+    // accepting a desktop browser request. Retry once with Chrome before
+    // dropping an otherwise valid HLS source.
+    if (!r.ok) {
+      r = await netFetch("direct", source.toString(), {
+        headers: {
+          ...requestHeaders,
+          "User-Agent": 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        },
+        redirect: "follow",
+        signal: AbortSignal.timeout(15000),
+      });
+    }
     if (!r.ok) return new Response(`Upstream ${r.status}`, { status: r.status });
     const playlist = await r.text();
     // Reject HTML/error pages and image playlists masquerading as HLS.
