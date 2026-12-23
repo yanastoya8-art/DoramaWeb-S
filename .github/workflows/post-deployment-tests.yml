@@ -50,25 +50,37 @@ jobs:
           if (!playableCandidates.length) throw new Error('No direct media candidates returned for My Demon S1E1');
 
           let playable = 0;
-          for (const stream of playableCandidates.slice(0, 12)) {
+          for (const stream of playableCandidates) {
             try {
               const response = await fetch(stream.url, {
-                headers: { ...(stream.behaviorHints?.proxyHeaders?.request ?? {}), Range: 'bytes=0-2047' },
-                signal: AbortSignal.timeout(15000)
+                headers: { ...(stream.behaviorHints?.proxyHeaders?.request ?? {}), Range: 'bytes=0-4095' },
+                signal: AbortSignal.timeout(20000)
               });
-              const type = response.headers.get('content-type') ?? '';
-              const body = await response.text();
-              const isHls = /\.m3u8(?:$|\?)/i.test(stream.url) || type.includes('mpegurl') || body.trimStart().startsWith('#EXTM3U');
-              const isMp4 = type.includes('video/') || response.status === 206 || /\.mp4(?:$|\?)/i.test(stream.url);
-              const ok = response.ok && (isHls ? body.includes('#EXTM3U') : isMp4 && body.length > 0);
-              console.log('Probe:', stream.name, new URL(stream.url).hostname, 'HTTP', response.status, type, ok ? 'MEDIA_OK' : 'NOT_PLAYABLE', body.slice(0, 100).replace(/\s+/g, ' '));
+              const type = (response.headers.get('content-type') ?? '').toLowerCase();
+              const isHls = type.includes('mpegurl') || type.includes('vnd.apple') || /\\.m3u8(?:$|[?#])/i.test(stream.url);
+              let ok = false;
+              let detail = '';
+              if (response.ok && isHls) {
+                const body = await response.text();
+                ok = body.trimStart().startsWith('#EXTM3U') &&
+                  (body.includes('#EXTINF') || body.includes('#EXT-X-STREAM-INF'));
+                detail = body.slice(0, 100).replace(/\\s+/g, ' ');
+              } else if (response.ok && (type.includes('video/mp4') || type.includes('application/octet-stream') || response.status === 206)) {
+                const bytes = new Uint8Array(await response.arrayBuffer());
+                ok = bytes.length >= 12 &&
+                  String.fromCharCode(...bytes.slice(4, 8)) === 'ftyp';
+                detail = 'bytes=' + bytes.length + ' mp4-signature=' + ok;
+              } else {
+                detail = (await response.text()).slice(0, 100).replace(/\\s+/g, ' ');
+              }
+              console.log('Probe:', stream.name, new URL(stream.url).hostname, 'HTTP', response.status, type, ok ? 'MEDIA_OK' : 'NOT_PLAYABLE', detail);
               if (ok) playable++;
             } catch (e) {
               console.log('Probe failed:', stream.name, String(e).slice(0, 200));
             }
           }
-          console.log('Verified media candidates:', playable, '/', Math.min(playableCandidates.length, 12));
-          if (!playable) throw new Error('No My Demon S1E1 candidate passed the live HLS/MP4 probe');
+          console.log('Verified media candidates:', playable, '/', playableCandidates.length);
+          if (!playable) throw new Error('No My Demon S1E1 candidate passed the strict HLS/MP4 media probe');
           const root = await fetch(base + '/', { signal: AbortSignal.timeout(15000) });
           const html = await root.text();
           if (!root.ok || !html.includes('/manifest.json') || !html.includes('Copy URL')) throw new Error('Web install page check failed');
