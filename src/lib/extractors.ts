@@ -414,17 +414,6 @@ export async function addEmbedStreams(args: {
           bingeGroup: `${prefix}-streamwish`,
         },
       });
-    } else if (denoBase) {
-      add({
-        url: `${denoBase}/streamwish?url=${encodeURIComponent(embed)}`,
-        name: `${label} HLS`,
-        title: `▶ streamwish — ${label}`,
-        behaviorHints: {
-          notWebReady: false,
-          filename: `${epSlug}.m3u8`,
-          bingeGroup: `${prefix}-streamwish`,
-        },
-      });
     } else if (mf) {
       const host = /lulustream|luluvdo|luluvido|lulu\.st/i.test(embed)
         ? "LuluStream"
