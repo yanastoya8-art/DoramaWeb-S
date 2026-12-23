@@ -384,7 +384,7 @@ function rewriteM3u8(text: string, sourceUrl: string, selfBase: string, referer:
       // HLS tags may contain multiple URI attributes (KEY, MAP, MEDIA,
       // I-FRAME-STREAM-INF, SESSION-KEY). Rewrite every one, including
       // relative paths, absolute paths and query-only references.
-      return line.replace(/URI=("([^"]+)"|'([^']+)')/g, (_match, quoted: string, double: string, single: string) => {
+      return line.replace(/URI=("([^"]+)"|'([^']+)')/g, (_match, _quoted: string, double: string, single: string) => {
         const uri = double ?? single ?? "";
         return `URI="${proxied(uri)}"`;
       });
