@@ -101,6 +101,8 @@ jobs:
           const diagnostic = await get("/debug-extract?id=" + encodeURIComponent(episode.id));
           let direct = streams.filter(s => typeof s.url === "string" && /^https?:\/\//i.test(s.url));
           try {
+            const dxDebug = await get("/debug-doramaexpress?slug=mi-adorable-demonio-1x1");
+            console.log("DoramaExpress page debug:", JSON.stringify(dxDebug).slice(0, 7000));
             const dxMeta = await get("/meta/series/dexpress:mi-adorable-demonio.json");
             const dxEpisode = dxMeta.meta?.videos?.find(v => v.episode === 1) ?? dxMeta.meta?.videos?.[0];
             if (dxEpisode?.id) {
