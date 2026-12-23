@@ -21,8 +21,8 @@ export const DOOD_HOSTS_RE = /dood|do7go|playmogo|ds2play|dsvplay/i;
  * PoW y devuelve el m3u8 cifrado, que el relay Deno resuelve íntegro (/byse,
  * ver deno/byse.ts) porque el token es ASN-bound.
  *
- * Detección POR FORMA de API (clones y dominios rotando incluidos), no por
- * nombre: embed público https://<host>/e/<code> con código [a-z0-9-]{6,20}.
+ * Detección limitada al host Byse confirmado (bysevepoin.com), porque otros
+ * reproductores también usan URLs /e/<code> y no deben enviarse al relay Byse.
  * Otras familias usan /e/ también (streamwish, dood, streamtape) — por eso la
  * rama byse se evalúa AL FINAL de addEmbedStreams (extractors.ts), cuando ya
  * ninguna otra familia matcheó, y el relay Deno confirma el host sondeando
