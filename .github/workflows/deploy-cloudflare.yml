@@ -11,6 +11,10 @@ on:
       - "package-lock.json"
       - ".github/workflows/deploy-cloudflare.yml"
 
+concurrency:
+  group: stremio-doramas-cloudflare-deploy
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
