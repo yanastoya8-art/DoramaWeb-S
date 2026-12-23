@@ -23,6 +23,7 @@ describe("hosts", () => {
       "lulustream.com",
       "luluvdo.com",
       "luluvido.com",
+      "luluvid.com",
       "lulu.st",
     ])
       expect(STREAMWISH_HOSTS_RE.test(host)).toBe(true);
@@ -43,10 +44,11 @@ describe("hosts", () => {
     expect(DOOD_HOSTS_RE.test("streamwish.to")).toBe(false);
   });
 
-  it("BYSE_SHAPE_RE detecta embeds /e/<code> por forma", () => {
-    expect(BYSE_SHAPE_RE.test("https://player.example/e/abc123")).toBe(true);
-    expect(BYSE_SHAPE_RE.test("https://x.com/e/abc-123-456")).toBe(true);
-    expect(BYSE_SHAPE_RE.test("https://x.com/e/abc123?x=1")).toBe(true);
+  it("BYSE_SHAPE_RE solo acepta el host Byse confirmado", () => {
+    expect(BYSE_SHAPE_RE.test("https://bysevepoin.com/e/abc123")).toBe(true);
+    expect(BYSE_SHAPE_RE.test("https://www.bysevepoin.com/e/abc-123-456")).toBe(true);
+    expect(BYSE_SHAPE_RE.test("https://player.example/e/abc123")).toBe(false);
+    expect(BYSE_SHAPE_RE.test("https://uqload.is/e/abc123")).toBe(false);
     expect(BYSE_SHAPE_RE.test("https://x.com/e/abc12")).toBe(false);
     expect(BYSE_SHAPE_RE.test("https://x.com/e/abcdefghij12345678901")).toBe(
       false
