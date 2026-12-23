@@ -222,7 +222,15 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
     } catch { /* extraction failed; return a clean 502 */ }
   }
   if (!media) return new Response("Could not resolve a direct media URL from this embed", { status: 502 });
-  if (media.isHls || isPlaylistUrl(media.url)) {
+  const resolvedFormat = media.isHls || isPlaylistUrl(media.url) ? "hls" : "mp4";
+  const requestedFormat = url.searchParams.get("format");
+  // Generic Stremio streams carry an explicit filename/format hint. Refuse
+  // the wrong variant rather than serving an MP4 under an .m3u8 filename
+  // (or vice versa), which causes player MIME/decoder failures.
+  if (requestedFormat && requestedFormat !== resolvedFormat) {
+    return new Response("Resolved media format does not match requested " + requestedFormat, { status: 415 });
+  }
+  if (resolvedFormat === "hls") {
     const playlistUrl = new URL("/proxy/m3u8", request.url);
     playlistUrl.searchParams.set("url", media.url);
     playlistUrl.searchParams.set("ref", embed);
