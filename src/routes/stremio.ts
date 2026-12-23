@@ -115,7 +115,7 @@ export async function streamRoute(
     const result = await getStreams(id, env);
     result.streams = result.streams.filter(
       (st: { url?: string; externalUrl?: string }) =>
-        typeof st.url === "string" && /^https?:\\/\\//i.test(st.url) &&
+        typeof st.url === "string" && /^https?:\/\//i.test(st.url) &&
         !isDecoyUrl(st.url)
     );
     // Filas informativas ("esta fuente no devuelve nada") al final, DESPUÉS
