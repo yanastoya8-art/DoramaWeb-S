@@ -58,6 +58,12 @@ describe("extractors puros", () => {
       isHls: true,
     });
 
+    const packed = `eval(function(p,a,c,k,e,d){return p}('file: "https://cdn.example/packed/master.m3u8"',36,0,''.split('|')))`;
+    expect(findMediaUrl(packed)).toEqual({
+      url: "https://cdn.example/packed/master.m3u8",
+      isHls: true,
+    });
+
     expect(
       findMediaUrl('<html>src="https://cdn.example/serie/video.mp4"</html>')
     ).toEqual({ url: "https://cdn.example/serie/video.mp4", isHls: false });
