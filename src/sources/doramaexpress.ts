@@ -87,7 +87,7 @@ class DoramaExpressSource extends SourceBase {
       try {
         const parsed = new URL(url);
         if (parsed.hostname === "doramaexpress.com" || parsed.hostname.endsWith(".doramaexpress.com")) return;
-        if (!/(earnvid|filemoon|ok[.]ru|odnoklassniki|abyss|dood|lulu|uqload|streamwish|mixdrop|savefiles|streamhls)/i.test(parsed.hostname)) return;
+        if (!/(earnvid|morencius|filemoon|bysevepoin|ok[.]ru|odnoklassniki|abyss|dood|lulu|uqload|streamwish|mixdrop|savefiles|streamhls)/i.test(parsed.hostname)) return;
         if (/\.(?:png|jpe?g|webp|gif|css|js)(?:$|\?)/i.test(parsed.pathname)) return;
         found.add(parsed.toString());
       } catch {
@@ -96,10 +96,10 @@ class DoramaExpressSource extends SourceBase {
     };
 
     // Standard iframes plus lazy iframe attributes used by player tabs.
-    for (const m of html.matchAll(/<(?:iframe|a|div|li)\b[^>]*(?:src|data-src|data-url|data-link|href)=["']([^"']+)["'][^>]*>/gi)) {
+    for (const m of html.matchAll(/<(?:iframe|a|div|li|button)\b[^>]*(?:src|data-src|data-url|data-link|href)=["']([^"']+)["'][^>]*>/gi)) {
       const tag = m[0];
       const value = m[1];
-      if (/iframe|player|server|host|tab|option/i.test(tag)) add(value);
+      if (/iframe|player|server|host|tab|option|ypp-src|pick-src/i.test(tag)) add(value);
     }
     // Some themes put the embed URL in a data-player attribute.
     for (const m of html.matchAll(/data-player=["']([^"']+)["']/gi)) add(m[1]);
