@@ -51,11 +51,8 @@ jobs:
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
-          if [ -n "$TMDB_API_KEY" ]; then
-            printf '%s' "$TMDB_API_KEY" | npx wrangler secret put TMDB_KEY
-          else
-            echo "Missing GitHub secret TMDB_API_KEY"; exit 1
-          fi
+          test -n "$TMDB_API_KEY" || (echo "Missing GitHub secret TMDB_API_KEY"; exit 1)
+          printf '%s' "$TMDB_API_KEY" | npx wrangler secret put TMDB_KEY
           printf '%s' "$CLOUDFLARE_API_TOKEN" | npx wrangler secret put CF_API_TOKEN
       - name: Deploy Worker
-        run: npx wrangler deploy
+        run: npx wrangler deploy --var "CF_ACCOUNT_ID:$CLOUDFLARE_ACCOUNT_ID"
