@@ -100,7 +100,7 @@ jobs:
               const body = await media.text();
               const hls = /\\.m3u8(?:$|\\?)/i.test(stream.url) || body.trimStart().startsWith("#EXTM3U");
               const valid = media.ok && (!hls || body.includes("#EXTM3U"));
-              console.log("Playback probe:", stream.name ?? "source", new URL(stream.url).hostname, "HTTP", media.status, hls ? "HLS" : "HTTP/MP4", valid ? "valid" : "not validated");
+              console.log("Playback probe:", stream.name ?? "source", new URL(stream.url).hostname, "HTTP", media.status, hls ? "HLS" : "HTTP/MP4", valid ? "valid" : "not validated", "body:", body.slice(0, 240).replace(/\\s+/g, " "));
               if (valid) playable++;
             } catch (error) {
               console.log("Playback probe failed:", stream.name ?? "source", String(error).slice(0,180));
