@@ -316,6 +316,11 @@ export function findMediaUrl(html: string): { url: string; isHls: boolean } | nu
   if (taggedMedia && !isDecoyUrl(taggedMedia)) {
     return { url: taggedMedia, isHls: /\.m3u8(?:$|\?)/i.test(taggedMedia) };
   }
+  // Uqload exposes its media URL in a JWPlayer-style sources array.
+  const sourceArray = source.match(/sources\s*:\s*\[\s*["'](https?:\/\/[^"']+)["']/i)?.[1];
+  if (sourceArray && !isDecoyUrl(sourceArray)) {
+    return { url: sourceArray, isHls: /\.m3u8(?:$|\?)/i.test(sourceArray) };
+  }
   const m3u8 = firstRealMatch(
     source,
     /https?:\/\/[^"'\s\\<>]+\.m3u8[^"'\s\\<>]*/
@@ -425,7 +430,7 @@ export async function addEmbedStreams(args: {
   // relative-URL and header behavior differed from the working Worker path.
   if (STREAMWISH_HOSTS_RE.test(embed)) {
     const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
-    const isLulu = /lulustream|luluvdo|luluvido|lulu\.st/i.test(embed);
+    const isLulu = /lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(embed);
     const title = isLulu ? "lulu" : "streamwish";
     // The Deno relay has provider-specific handling for FileLions/Lulu:
     // embed Referer is preserved for the playlist and every CDN segment.
@@ -559,17 +564,27 @@ export async function addEmbedStreams(args: {
   // Uqload uses generic HLS metadata rather than the Byse API. Route it
   // through the Worker resolver so /e/<code> does not get misclassified.
   if (embed.toLowerCase().includes("uqload")) {
-    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
-    add({
-      url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}`,
-      name: `${label} HLS`,
-      title: `▶ uqload — ${label}`,
-      behaviorHints: {
-        notWebReady: false,
-        filename: `${epSlug}.m3u8`,
-        bingeGroup: `${prefix}-uqload`,
-      },
-    });
+    try {
+      const html = await fetchHtml(embed, env);
+      const media = findMediaUrl(html);
+      if (media) {
+        const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
+        const ext = media.isHls ? "m3u8" : "mp4";
+        const target = new URL(media.isHls ? "/proxy/m3u8" : "/proxy/mp4", workerBase);
+        target.searchParams.set("url", media.url);
+        target.searchParams.set("ref", embed);
+        add({
+          url: target.toString(),
+          name: \`\${label} \${media.isHls ? "HLS" : "MP4"}\`,
+          title: \`▶ uqload — \${label}\`,
+          behaviorHints: {
+            notWebReady: false,
+            filename: \`\${epSlug}.\${ext}\`,
+            bingeGroup: \`\${prefix}-uqload-\${ext}\`,
+          },
+        });
+      }
+    } catch { /* unresolved embed is deliberately omitted */ }
     return true;
   }
 
