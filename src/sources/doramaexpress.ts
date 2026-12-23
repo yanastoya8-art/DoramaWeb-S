@@ -87,7 +87,7 @@ class DoramaExpressSource extends SourceBase {
       try {
         const parsed = new URL(url);
         if (parsed.hostname === "doramaexpress.com" || parsed.hostname.endsWith(".doramaexpress.com")) return;
-        if (!/(earnvid|morencius|filemoon|bysevepoin|ok[.]ru|odnoklassniki|abyss|dood|lulu|uqload|streamwish|mixdrop|savefiles|streamhls)/i.test(parsed.hostname)) return;
+        if (!/(earnvid|morencius|filemoon|bysevepoin|playmogo|ok[.]ru|odnoklassniki|abyss|dood|lulu|uqload|streamwish|mixdrop|savefiles|streamhls)/i.test(parsed.hostname)) return;
         if (/\.(?:png|jpe?g|webp|gif|css|js)(?:$|\?)/i.test(parsed.pathname)) return;
         found.add(parsed.toString());
       } catch {
@@ -109,6 +109,13 @@ class DoramaExpressSource extends SourceBase {
     const normalizedHtml = html.replace(/\\\//g, "/");
     for (const m of normalizedHtml.matchAll(/https?:\/\/[^"'\s<>]+/gi)) add(m[0]);
     return [...found];
+  }
+
+
+  /** Debug hook for validating player tabs without running all extractors. */
+  async inspectEpisode(slug: string, env: Env): Promise<{ htmlLength: number; embeds: string[] }> {
+    const html = await this.fetchEpisodePage(slug, env);
+    return { htmlLength: html.length, embeds: await this.extractEmbeds(html, slug, env) };
   }
 
   protected override filterCards(
