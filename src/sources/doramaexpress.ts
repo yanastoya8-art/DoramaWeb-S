@@ -86,6 +86,7 @@ class DoramaExpressSource extends SourceBase {
       try {
         const parsed = new URL(url);
         if (parsed.hostname === "doramaexpress.com" || parsed.hostname.endsWith(".doramaexpress.com")) return;
+        if (!/(earnvid|filemoon|ok\\.ru|odnoklassniki|abyss|dood|lulu|uqload|streamwish|mixdrop|savefiles|streamhls)/i.test(parsed.hostname)) return;
         if (/\.(?:png|jpe?g|webp|gif|css|js)(?:$|\?)/i.test(parsed.pathname)) return;
         found.add(parsed.toString());
       } catch {
@@ -101,6 +102,10 @@ class DoramaExpressSource extends SourceBase {
     }
     // Some themes put the embed URL in a data-player attribute.
     for (const m of html.matchAll(/data-player=["']([^"']+)["']/gi)) add(m[1]);
+    // Player providers are sometimes serialized inside inline scripts as
+    // escaped URLs (https:\\/\\/host/...). Scan those too, but keep only
+    // the known video-host families to avoid collecting analytics links.
+    for (const m of html.matchAll(/https?:\\?\\?\/\\?\/[^"'\\s<>]+/gi)) add(m[0]);
     return [...found];
   }
 
