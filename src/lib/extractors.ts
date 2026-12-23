@@ -575,7 +575,7 @@ export async function addEmbedStreams(args: {
   if (embed.toLowerCase().includes("uqload")) {
     try {
       let html = "";
-      try { html = await fetchHtml(embed, env); } catch { /* direct retry below */ }
+      try { html = await fetchHtml(embed, env, { allowShort: true }); } catch { /* direct retry below */ }
       if (!html || !findMediaUrl(html)) {
         const origin = new URL(embed).origin;
         const response = await netFetch("direct", embed, {
