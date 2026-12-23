@@ -574,18 +574,34 @@ export async function addEmbedStreams(args: {
   // DoramaExpress tabs include Filemoon, Earnvid, Abyss and Ok.ru. Resolve
   // their HLS/MP4 metadata through the Worker proxy; unresolved pages remain
   // browser links rather than being mislabeled as Byse.
-  const genericHost = ["filemoon", "earnvid", "morencius", "bysevepoin", "abyss", "odnoklassniki", "ok.ru"].some((host) =>
+  const genericHost = ["filemoon", "earnvid", "morencius", "abyss", "odnoklassniki", "ok.ru"].some((host) =>
     embed.toLowerCase().includes(host)
   );
   if (genericHost) {
     const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
+    const resolver = `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}`;
+    const hostLabel = hostFromEmbed(embed);
+    // The proxy resolves each embed once per playback request and validates
+    // the requested format. Explicit filenames let Stremio choose its HLS
+    // or MP4 demuxer instead of guessing from an extensionless proxy URL.
     add({
-      url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}`,
-      name: `${label} HLS/MP4`,
-      title: `▶ ${hostFromEmbed(embed)} — ${label}`,
+      url: `${resolver}&format=hls`,
+      name: `${label} HLS`,
+      title: `▶ ${hostLabel} HLS — ${label}`,
       behaviorHints: {
         notWebReady: false,
-        bingeGroup: `${prefix}-generic-embed`,
+        filename: `${epSlug}.m3u8`,
+        bingeGroup: `${prefix}-generic-hls`,
+      },
+    });
+    add({
+      url: `${resolver}&format=mp4`,
+      name: `${label} MP4`,
+      title: `▶ ${hostLabel} MP4 — ${label}`,
+      behaviorHints: {
+        notWebReady: false,
+        filename: `${epSlug}.mp4`,
+        bingeGroup: `${prefix}-generic-mp4`,
       },
     });
     return true;
