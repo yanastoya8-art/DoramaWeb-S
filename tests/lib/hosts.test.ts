@@ -47,6 +47,7 @@ describe("hosts", () => {
   it("BYSE_SHAPE_RE solo acepta el host Byse confirmado", () => {
     expect(BYSE_SHAPE_RE.test("https://bysevepoin.com/e/abc123")).toBe(true);
     expect(BYSE_SHAPE_RE.test("https://www.bysevepoin.com/e/abc-123-456")).toBe(true);
+    expect(BYSE_SHAPE_RE.test("https://bysefujedu.com/e/qlmtwy4z1c7u")).toBe(true);
     expect(BYSE_SHAPE_RE.test("https://player.example/e/abc123")).toBe(false);
     expect(BYSE_SHAPE_RE.test("https://uqload.is/e/abc123")).toBe(false);
     expect(BYSE_SHAPE_RE.test("https://x.com/e/abc12")).toBe(false);
