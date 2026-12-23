@@ -579,7 +579,7 @@ export async function addEmbedStreams(args: {
     embed.toLowerCase().includes(host)
   );
   if (genericHost) {
-    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
     const resolver = `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}`;
     const hostLabel = hostFromEmbed(embed);
     add({
