@@ -70,7 +70,7 @@ jobs:
           const doramaSearch = await get("/catalog/series/doramaexpress.json?search=Mi%20adorable%20demonio");
           console.log("DoramaExpress direct search:", (doramaSearch.metas ?? []).length, JSON.stringify((doramaSearch.metas ?? []).slice(0,5)));
           const directDoramaEpisode = await get("/stream/series/" + encodeURIComponent("dexpress:mi-adorable-demonio-1x1") + ".json");
-          console.log("DoramaExpress direct episode:", JSON.stringify((directDoramaEpisode.streams ?? []).filter(s => s.url || s.externalUrl).slice(0,12)));
+          console.log("DoramaExpress direct episode:", JSON.stringify((directDoramaEpisode.streams ?? []).filter(s => String(s.name || "").includes("DoramaExpress"))));
           if ((doramaSearch.metas ?? []).length) {
             const candidate = doramaSearch.metas[0];
             const deMeta = await get("/meta/series/" + encodeURIComponent(candidate.id) + ".json");
