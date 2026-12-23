@@ -98,7 +98,7 @@ export async function metaRoute(
 }
 
 /** /stream/{type}/{id}.json — fan-out de streams de las fuentes.
- * Cache v8: invalidates stale external Deno relay URLs after switching to the Worker proxy.
+ * Cache v9: invalidates false-positive BYSE routes and stale external relay URLs.
  *  Solo cachea si encontró ≥1 stream (un resultado vacío se re-prueba la
  *  próxima vez en vez de quedar castigado hasta el TTL). */
 export async function streamRoute(
