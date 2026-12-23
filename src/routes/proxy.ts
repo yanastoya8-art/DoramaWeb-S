@@ -186,8 +186,19 @@ export async function proxySeg(request: Request, url: URL): Promise<Response> {
       }
     }
     if (!r.ok && r.status !== 206) return new Response(`Upstream ${r.status}`, { status: r.status });
+    const upstreamType = r.headers.get("Content-Type");
+    const path = target.pathname.toLowerCase();
+    const inferredType = /\\.(?:key|bin)$/i.test(path)
+      ? "application/octet-stream"
+      : /\\.(?:m4s|mp4|cmfv|cmfa)$/i.test(path)
+        ? "video/mp4"
+        : /\\.(?:aac|m4a)$/i.test(path)
+          ? "audio/mp4"
+          : /\\.(?:vtt|webvtt)$/i.test(path)
+            ? "text/vtt"
+            : "video/MP2T";
     const headers = new Headers({
-      "Content-Type": r.headers.get("Content-Type") || "video/MP2T",
+      "Content-Type": upstreamType || inferredType,
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Headers": "Range, Origin, Accept",
       "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
