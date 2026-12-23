@@ -546,7 +546,7 @@ export async function addEmbedStreams(args: {
   // Uqload uses generic HLS metadata rather than the Byse API. Route it
   // through the Worker resolver so /e/<code> does not get misclassified.
   if (embed.toLowerCase().includes("uqload")) {
-    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
     add({
       url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}`,
       name: `${label} HLS`,
