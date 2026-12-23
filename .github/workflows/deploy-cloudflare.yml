@@ -75,6 +75,10 @@ jobs:
           if (health.status !== "alive" || health.kv !== "bound") throw new Error("Worker health/binding check failed");
           const manifest = await get("/manifest.json");
           if (!manifest.resources?.includes("stream")) throw new Error("Manifest has no stream resource");
+          const doramaMeta = await get("/meta/series/dexpress:mi-adorable-demonio.json");
+          console.log("DoramaExpress meta sample:", JSON.stringify({name:doramaMeta.meta?.name, first:doramaMeta.meta?.videos?.[0]}));
+          const doramaStreams = await get("/stream/series/" + encodeURIComponent("dexpress:mi-adorable-demonio-1x1") + ".json");
+          console.log("DoramaExpress stream direct-id:", JSON.stringify(doramaStreams.streams ?? []));
           const detail = await get("/meta/series/tmdb:218539.json");
           if (!detail.meta) throw new Error("TMDB metadata lookup failed for My Demon");
           const episode = detail.meta.videos?.[0];
