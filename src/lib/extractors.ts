@@ -487,19 +487,30 @@ export async function addEmbedStreams(args: {
     return true;
   }
 
+  // All direct progressive files must use the same Worker relay as KissKH.
+  // Stremio does not consistently send the provider's Referer, and many
+  // hosts reject direct playback or byte-range seeks without it.
+  const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+  const relayDirectMp4 = (mediaUrl: string, group: string, hostLabel: string) => {
+    const target = new URL("/proxy/mp4", workerBase);
+    target.searchParams.set("url", mediaUrl);
+    target.searchParams.set("ref", embed);
+    add({
+      url: target.toString(),
+      name: `${label} MP4`,
+      title: `▶ ${hostLabel} — ${label}`,
+      behaviorHints: {
+        notWebReady: false,
+        filename: `${epSlug}.mp4`,
+        bingeGroup: `${prefix}-${group}`,
+      },
+    });
+  };
+
   if (embed.includes("mp4upload.com")) {
     const u = await extractMp4upload(embed);
     if (u) {
-      add({
-        url: u,
-        name: `${label} MP4`,
-        title: `▶ mp4upload — ${label}`,
-        behaviorHints: {
-          notWebReady: false,
-          filename: `${epSlug}.mp4`,
-          bingeGroup: `${prefix}-mp4upload`,
-        },
-      });
+      relayDirectMp4(u, "mp4upload", "mp4upload");
       return true;
     }
     ext();
@@ -509,16 +520,7 @@ export async function addEmbedStreams(args: {
   if (embed.includes("hexload.com")) {
     const u = await extractHexload(embed);
     if (u) {
-      add({
-        url: u,
-        name: `${label} MP4`,
-        title: `▶ hexload — ${label}`,
-        behaviorHints: {
-          notWebReady: false,
-          filename: `${epSlug}.mp4`,
-          bingeGroup: `${prefix}-hexload`,
-        },
-      });
+      relayDirectMp4(u, "hexload", "hexload");
       return true;
     }
     ext();
@@ -529,12 +531,7 @@ export async function addEmbedStreams(args: {
   if (embed.includes("pixeldrain.com")) {
     const idM = embed.match(/pixeldrain\.com\/(?:u|l)\/([a-zA-Z0-9]+)/);
     if (idM) {
-      add({
-        url: `https://pixeldrain.com/api/file/${idM[1]}`,
-        name: `${label} MP4`,
-        title: `▶ pixeldrain — ${label}`,
-        behaviorHints: { notWebReady: false, filename: `${epSlug}.mp4` },
-      });
+      relayDirectMp4(`https://pixeldrain.com/api/file/${idM[1]}`, "pixeldrain", "pixeldrain");
       return true;
     }
     ext();
