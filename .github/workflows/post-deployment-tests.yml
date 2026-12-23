@@ -152,7 +152,15 @@ jobs:
             }
           }
           console.log('Verified playable media candidates:', playable, '/', playableCandidates.length);
-          if (!playable) throw new Error('No My Demon S1E1 candidate passed the HLS segment/MP4 signature probe');
+          // A single working provider must not make a mostly broken release green.
+          const minimumPlayable = playableCandidates.length >= 4
+            ? Math.ceil(playableCandidates.length * 0.5)
+            : 1;
+          if (playable < minimumPlayable) {
+            throw new Error('Only ' + playable + '/' + playableCandidates.length +
+              ' My Demon S1E1 candidates passed; expected at least ' + minimumPlayable +
+              '. Inspect the per-provider Probe lines above.');
+          }
           const root = await fetch(base + '/', { signal: AbortSignal.timeout(15000) });
           const html = await root.text();
           if (!root.ok || !html.includes('/manifest.json') || !html.includes('Copy URL')) throw new Error('Web install page check failed');
