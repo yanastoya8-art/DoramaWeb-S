@@ -69,6 +69,11 @@ describe("extractors puros", () => {
       isHls: false,
     });
 
+    expect(findMediaUrl('player.setup({sources:[{file:"https://cdn.uqload.test/token/abc",type:"application/x-mpegURL"}]})')).toEqual({
+      url: "https://cdn.uqload.test/token/abc",
+      isHls: true,
+    });
+
     const packed = `eval(function(p,a,c,k,e,d){return p}('file: "https://cdn.example/packed/master.m3u8"',36,0,''.split('|')))`;
     expect(findMediaUrl(packed)).toEqual({
       url: "https://cdn.example/packed/master.m3u8",
