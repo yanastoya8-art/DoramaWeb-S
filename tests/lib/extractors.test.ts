@@ -43,7 +43,7 @@ describe("extractors puros", () => {
 
     // OK.ru's player config can arrive as HTML-escaped JSON. The media URL
     // must stop at &quot; rather than absorbing the following ondemandDash key.
-    const okru = '<div>\\&quot;ondemand\\&quot;:[\\&quot;https://vd680.okcdn.ru/path/master.m3u8\\&quot;],\\&quot;ondemandDash\\&quot;:[\\&quot;https://vd680.okcdn.ru/path/master.mpd\\&quot;]</div>';
+    const okru = '<div>&quot;ondemand&quot;:[&quot;https://vd680.okcdn.ru/path/master.m3u8&quot;],&quot;ondemandDash&quot;:[&quot;https://vd680.okcdn.ru/path/master.mpd&quot;]</div>';
     expect(findMediaUrl(okru)).toEqual({
       url: "https://vd680.okcdn.ru/path/master.m3u8",
       isHls: true,
