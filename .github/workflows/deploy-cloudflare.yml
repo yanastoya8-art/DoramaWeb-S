@@ -58,9 +58,9 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
           test -n "$TMDB_API_KEY" || (echo "Missing GitHub secret TMDB_API_KEY"; exit 1)
-          npx wrangler secret delete TMDB_KEY --force || true
+
           npx wrangler secret put TMDB_KEY <<< "$TMDB_API_KEY"
-          npx wrangler secret delete CF_API_TOKEN --force || true
+
           npx wrangler secret put CF_API_TOKEN <<< "$CLOUDFLARE_API_TOKEN"
       - name: Verify live addon, manifest, and stream response
         run: |
@@ -91,7 +91,7 @@ jobs:
           if (!root.ok || !html.includes("/manifest.json") || !html.includes("Copy URL")) throw new Error("Web install page check failed");
           console.log("Health:", JSON.stringify(health));
           console.log("My Demon:", detail.meta.name, "| episodes:", detail.meta.videos?.length ?? 0, "| stream entries:", result.streams.length);
-          const direct = (result.streams ?? []).filter(s => typeof s.url === "string" && /^https?:\\/\\//i.test(s.url));
+          const direct = (result.streams ?? []).filter(s => typeof s.url === "string" && /^https?:\/\//i.test(s.url));
           console.log("My Demon direct stream candidates:", JSON.stringify(direct.map(s => ({name:s.name, host:new URL(s.url).hostname, path:new URL(s.url).pathname}))));
           let playable = 0;
           for (const stream of direct.slice(0, 10)) {
@@ -99,9 +99,9 @@ jobs:
               const media = await fetch(stream.url, { headers: { ...(stream.behaviorHints?.proxyHeaders?.request ?? {}), Range: "bytes=0-1023" }, signal: AbortSignal.timeout(10000) });
               const body = await media.text();
               const type = media.headers.get("content-type") ?? "";
-              const hls = /\\.m3u8(?:$|\\?)/i.test(stream.url) || body.trimStart().startsWith("#EXTM3U") || type.includes("mpegurl");
+              const hls = /\.m3u8(?:$|\?)/i.test(stream.url) || body.trimStart().startsWith("#EXTM3U") || type.includes("mpegurl");
               const valid = media.ok && (hls ? body.includes("#EXTM3U") : body.length > 0 && (type.includes("video/") || media.status === 206));
-              console.log("My Demon media probe:", stream.name ?? "source", new URL(stream.url).hostname, "HTTP", media.status, type, valid ? "playable" : "not validated", body.slice(0,120).replace(/\\s+/g," "));
+              console.log("My Demon media probe:", stream.name ?? "source", new URL(stream.url).hostname, "HTTP", media.status, type, valid ? "playable" : "not validated", body.slice(0,120).replace(/\s+/g," "));
               if (valid) playable++;
             } catch (error) {
               console.log("My Demon media probe failed:", stream.name ?? "source", String(error).slice(0,160));
