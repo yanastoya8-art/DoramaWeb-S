@@ -50,37 +50,76 @@ jobs:
           if (!playableCandidates.length) throw new Error('No direct media candidates returned for My Demon S1E1');
 
           let playable = 0;
+          const fetchHlsDocument = async (url, headers = {}) => {
+            const response = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
+            const body = await response.text();
+            if (!response.ok || !body.trimStart().startsWith('#EXTM3U')) {
+              throw new Error('playlist HTTP ' + response.status + ': ' + body.slice(0, 120));
+            }
+            return { response, body, url: response.url || url };
+          };
+          const firstUri = (body) => body.split(/\\r?\\n/)
+            .map(line => line.trim())
+            .find(line => line && !line.startsWith('#'));
+
           for (const stream of playableCandidates) {
             try {
-              const response = await fetch(stream.url, {
-                headers: { ...(stream.behaviorHints?.proxyHeaders?.request ?? {}), Range: 'bytes=0-4095' },
+              const initial = await fetch(stream.url, {
+                headers: { ...(stream.behaviorHints?.proxyHeaders?.request ?? {}) },
                 signal: AbortSignal.timeout(20000)
               });
-              const type = (response.headers.get('content-type') ?? '').toLowerCase();
+              const type = (initial.headers.get('content-type') ?? '').toLowerCase();
               const isHls = type.includes('mpegurl') || type.includes('vnd.apple') || /\\.m3u8(?:$|[?#])/i.test(stream.url);
               let ok = false;
               let detail = '';
-              if (response.ok && isHls) {
-                const body = await response.text();
-                ok = body.trimStart().startsWith('#EXTM3U') &&
-                  (body.includes('#EXTINF') || body.includes('#EXT-X-STREAM-INF'));
-                detail = body.slice(0, 100).replace(/\\s+/g, ' ');
-              } else if (response.ok && (type.includes('video/mp4') || type.includes('application/octet-stream') || response.status === 206)) {
-                const bytes = new Uint8Array(await response.arrayBuffer());
-                ok = bytes.length >= 12 &&
-                  String.fromCharCode(...bytes.slice(4, 8)) === 'ftyp';
+              if (initial.ok && isHls) {
+                const playlistBody = await initial.text();
+                if (!playlistBody.trimStart().startsWith('#EXTM3U')) throw new Error('HLS URL returned non-playlist content');
+                let mediaBody = playlistBody;
+                let mediaUrl = initial.url || stream.url;
+                if (playlistBody.includes('#EXT-X-STREAM-INF')) {
+                  const variant = firstUri(playlistBody);
+                  if (!variant) throw new Error('HLS master has no variant URI');
+                  mediaUrl = new URL(variant, mediaUrl).toString();
+                  const variantResult = await fetchHlsDocument(mediaUrl, stream.behaviorHints?.proxyHeaders?.request ?? {});
+                  mediaBody = variantResult.body;
+                  mediaUrl = variantResult.url;
+                }
+                if (!mediaBody.includes('#EXTINF')) throw new Error('HLS media playlist has no timed segments');
+                const segment = firstUri(mediaBody);
+                if (!segment) throw new Error('HLS media playlist has no segment URI');
+                const segmentUrl = new URL(segment, mediaUrl).toString();
+                const segmentResponse = await fetch(segmentUrl, {
+                  headers: { ...(stream.behaviorHints?.proxyHeaders?.request ?? {}), Range: 'bytes=0-2047' },
+                  signal: AbortSignal.timeout(20000)
+                });
+                const bytes = new Uint8Array(await segmentResponse.arrayBuffer());
+                const segmentType = (segmentResponse.headers.get('content-type') ?? '').toLowerCase();
+                const looksLikeError = segmentType.includes('text/html') || segmentType.includes('application/json') ||
+                  new TextDecoder().decode(bytes.slice(0, 120)).trimStart().startsWith('<');
+                const tsPacket = bytes.length >= 188 && bytes[0] === 0x47;
+                const fmp4 = bytes.length >= 8 && (String.fromCharCode(...bytes.slice(4, 8)) === 'moof' ||
+                  String.fromCharCode(...bytes.slice(4, 8)) === 'styp' ||
+                  String.fromCharCode(...bytes.slice(4, 8)) === 'ftyp');
+                ok = segmentResponse.ok && bytes.length >= 100 && !looksLikeError && (tsPacket || fmp4);
+                detail = 'segment HTTP ' + segmentResponse.status + ' ' + segmentType +
+                  ' bytes=' + bytes.length + ' ts=' + tsPacket + ' fmp4=' + fmp4;
+              } else if (initial.ok && (type.includes('video/mp4') || type.includes('application/octet-stream') || initial.status === 206)) {
+                const bytes = new Uint8Array(await initial.arrayBuffer());
+                ok = bytes.length >= 12 && String.fromCharCode(...bytes.slice(4, 8)) === 'ftyp';
                 detail = 'bytes=' + bytes.length + ' mp4-signature=' + ok;
               } else {
-                detail = (await response.text()).slice(0, 100).replace(/\\s+/g, ' ');
+                detail = (await initial.text()).slice(0, 100).replace(/\\s+/g, ' ');
               }
-              console.log('Probe:', stream.name, new URL(stream.url).hostname, 'HTTP', response.status, type, ok ? 'MEDIA_OK' : 'NOT_PLAYABLE', detail);
+              console.log('Probe:', stream.name, new URL(stream.url).hostname, 'HTTP', initial.status, type,
+                ok ? 'MEDIA_SEGMENT_OK' : 'NOT_PLAYABLE', detail);
               if (ok) playable++;
             } catch (e) {
               console.log('Probe failed:', stream.name, String(e).slice(0, 200));
             }
           }
-          console.log('Verified media candidates:', playable, '/', playableCandidates.length);
-          if (!playable) throw new Error('No My Demon S1E1 candidate passed the strict HLS/MP4 media probe');
+          console.log('Verified playable media candidates:', playable, '/', playableCandidates.length);
+          if (!playable) throw new Error('No My Demon S1E1 candidate passed the HLS segment/MP4 signature probe');
           const root = await fetch(base + '/', { signal: AbortSignal.timeout(15000) });
           const html = await root.text();
           if (!root.ok || !html.includes('/manifest.json') || !html.includes('Copy URL')) throw new Error('Web install page check failed');
