@@ -591,12 +591,12 @@ export async function addEmbedStreams(args: {
         target.searchParams.set("ref", embed);
         add({
           url: target.toString(),
-          name: \`\${label} \${media.isHls ? "HLS" : "MP4"}\`,
-          title: \`▶ uqload — \${label}\`,
+          name: `${label} ${media.isHls ? "HLS" : "MP4"}`,
+          title: `▶ uqload — ${label}`,
           behaviorHints: {
             notWebReady: false,
-            filename: \`\${epSlug}.\${ext}\`,
-            bingeGroup: \`\${prefix}-uqload-\${ext}\`,
+            filename: `${epSlug}.${ext}`,
+            bingeGroup: `${prefix}-uqload-${ext}`,
           },
         });
       }
