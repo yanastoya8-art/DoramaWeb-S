@@ -387,7 +387,7 @@ class PandramaSource extends SourceBase {
 
       // Direct HLS stream
       if (
-        /\\.m3u8(?:$|[?#])/i.test(src) ||
+        /\.m3u8(?:$|[?#])/i.test(src) ||
         src.includes("pandrama.vip/hls") ||
         src.includes("pandrama.tv/hls")
       ) {
