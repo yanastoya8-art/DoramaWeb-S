@@ -387,8 +387,7 @@ class PandramaSource extends SourceBase {
 
       // Direct HLS stream
       if (
-        src.includes(".m3u8") ||
-        v.type === "shaka" ||
+        /\\.m3u8(?:$|[?#])/i.test(src) ||
         src.includes("pandrama.vip/hls") ||
         src.includes("pandrama.tv/hls")
       ) {
@@ -506,6 +505,26 @@ class PandramaSource extends SourceBase {
           });
           continue;
         }
+      }
+
+      // Progressive MP4 sources need the same range-aware relay as
+      // MP4Upload; direct CDN links lose the Pandrama Referer in Stremio.
+      if (/\\.mp4(?:$|[?#])/i.test(src) || String(v.type || "").toLowerCase() === "mp4") {
+        const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+        const relay = new URL("/proxy/mp4", workerBase);
+        relay.searchParams.set("url", src);
+        relay.searchParams.set("ref", `${PANDRAMA_BASE}/ver/${videoId}`);
+        add({
+          url: relay.toString(),
+          name: "Pandrama MP4",
+          title: `▶ ${serverName} — Pandrama`,
+          behaviorHints: {
+            notWebReady: false,
+            filename: "episode.mp4",
+            bingeGroup: "pandrama-mp4",
+          },
+        });
+        continue;
       }
 
       // Extractor de mediaflow (mixdrop…): /extractor/video.<ext> con
