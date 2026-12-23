@@ -101,7 +101,7 @@ jobs:
                 const eu = new URL(embed);
                 const page = await fetch(embed, { headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36", "Referer": eu.origin + "/" }, signal: AbortSignal.timeout(8000) });
                 const html = await page.text();
-                console.log("Embed probe:", eu.hostname, "HTTP", page.status, "type", page.headers.get("content-type"), "html:", html.slice(0, 220).replace(/\\s+/g, " "));
+                console.log("Embed probe:", eu.hostname, "HTTP", page.status, "final", page.url, "type", page.headers.get("content-type"), "matches:", JSON.stringify(html.match(/.{0,100}(?:m3u8|mp4|sources|file:|jwplayer|videojs|player).{0,160}/gi)?.slice(0, 8) ?? []));
               } catch (error) { console.log("Embed probe failed:", String(error).slice(0, 160)); }
             }
           }
