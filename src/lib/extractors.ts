@@ -427,14 +427,29 @@ export async function addEmbedStreams(args: {
     const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
     const isLulu = /lulustream|luluvdo|luluvido|lulu\.st/i.test(embed);
     const title = isLulu ? "lulu" : "streamwish";
+    // The Deno relay has provider-specific handling for FileLions/Lulu:
+    // embed Referer is preserved for the playlist and every CDN segment.
+    // Keep the Worker resolver as an independent fallback path.
+    if (denoBase) {
+      add({
+        url: \`\${denoBase}/streamwish?url=\${encodeURIComponent(embed)}\`,
+        name: \`\${label} HLS\`,
+        title: \`▶ \${title} — \${label} [Deno]\`,
+        behaviorHints: {
+          notWebReady: false,
+          filename: \`\${epSlug}.m3u8\`,
+          bingeGroup: \`\${prefix}-streamwish-deno\`,
+        },
+      });
+    }
     add({
-      url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}&format=hls`,
-      name: `${label} HLS`,
-      title: `▶ ${title} — ${label}`,
+      url: \`\${workerBase}/proxy/streamwish?url=\${encodeURIComponent(embed)}&format=hls\`,
+      name: \`\${label} HLS\`,
+      title: \`▶ \${title} — \${label} [Worker]\`,
       behaviorHints: {
         notWebReady: false,
-        filename: `${epSlug}.m3u8`,
-        bingeGroup: `${prefix}-streamwish-worker`,
+        filename: \`\${epSlug}.m3u8\`,
+        bingeGroup: \`\${prefix}-streamwish-worker\`,
       },
     });
     return true;
