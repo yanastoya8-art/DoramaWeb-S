@@ -68,6 +68,8 @@ export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
     }
     if (!r.ok) return new Response(`Upstream ${r.status}`, { status: r.status });
     const playlist = await r.text();
+    // Relative segment/variant URLs must be based on the final URL after redirects.
+    const effectivePlaylistUrl = r.url || source.toString();
     // Reject HTML/error pages and image playlists masquerading as HLS.
     // Some hosts return an #EXTM3U document whose "segments" are PNG/JPEG
     // slides; Stremio accepts the filename hint but cannot decode them.
@@ -96,11 +98,11 @@ export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
       if (!trimmed) return line;
       if (trimmed.startsWith("#")) {
         return line.replace(/URI="([^"]+)"/g, (_match, uri: string) => {
-          const absolute = resolvePlaylistUri(uri, source.toString());
+          const absolute = resolvePlaylistUri(uri, effectivePlaylistUrl);
           return `URI="${proxied(absolute)}"`;
         });
       }
-      return proxied(resolvePlaylistUri(trimmed, source.toString()), isMaster);
+      return proxied(resolvePlaylistUri(trimmed, effectivePlaylistUrl), isMaster);
     }).join("\n");
     return new Response(rewritten, {
       headers: {
