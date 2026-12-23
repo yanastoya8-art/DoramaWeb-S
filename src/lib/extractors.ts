@@ -570,7 +570,7 @@ export async function addEmbedStreams(args: {
   // DoramaExpress tabs include Filemoon, Earnvid, Abyss and Ok.ru. Resolve
   // their HLS/MP4 metadata through the Worker proxy; unresolved pages remain
   // browser links rather than being mislabeled as Byse.
-  const genericHost = ["filemoon", "earnvid", "abyss", "odnoklassniki", "ok.ru"].some((host) =>
+  const genericHost = ["filemoon", "earnvid", "morencius", "bysevepoin", "abyss", "odnoklassniki", "ok.ru"].some((host) =>
     embed.toLowerCase().includes(host)
   );
   if (genericHost) {
