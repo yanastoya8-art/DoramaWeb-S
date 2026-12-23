@@ -153,7 +153,23 @@ jobs:
             }
           }
           console.log("Verified reachable direct streams:", playable, "/", direct.length);
-          if (playable === 0) throw new Error("No verified direct media streams for My Demon; returned links are not playable.");
+          let doramaExpressPlayable = 0;
+          const deDirect = (deDebug.sourceStreams ?? []).filter(s => typeof s.url === "string");
+          for (const stream of deDirect) {
+            try {
+              const media = await fetch(stream.url, { headers: { ...(stream.behaviorHints?.proxyHeaders?.request ?? {}), Range: "bytes=0-1023" }, signal: AbortSignal.timeout(10000) });
+              const body = await media.text();
+              const type = media.headers.get("content-type") ?? "";
+              const hls = /\\.m3u8(?:$|\\?)/i.test(stream.url) || body.trimStart().startsWith("#EXTM3U");
+              const valid = media.ok && (hls ? body.includes("#EXTM3U") : body.length > 0 && (type.includes("video/") || media.status === 206));
+              console.log("DoramaExpress playback probe:", stream.name ?? "source", new URL(stream.url).hostname, "HTTP", media.status, type, valid ? "valid" : "not validated", "body:", body.slice(0,180).replace(/\\s+/g," "));
+              if (valid) doramaExpressPlayable++;
+            } catch (error) {
+              console.log("DoramaExpress playback probe failed:", stream.name ?? "source", String(error).slice(0,180));
+            }
+          }
+          console.log("DoramaExpress verified direct streams:", doramaExpressPlayable, "/", deDirect.length);
+          if (playable + doramaExpressPlayable === 0) throw new Error("No verified direct media streams for My Demon; returned links are not playable.");
           for (const stream of direct) { const u = new URL(stream.url); const embed = u.searchParams.get("url"); console.log("Direct:", stream.name ?? stream.title ?? "source", u.hostname, u.pathname, embed ? "embed=" + new URL(embed).hostname : ""); }
           console.log("Health:", JSON.stringify(health));
           NODE
