@@ -13,7 +13,7 @@ import { scoreTitle, searchVariants } from "../titleMatch";
 // episodio pedido. Sustituye al título deducido del slug, que solo funcionaba
 // cuando el slug de origen estaba en el mismo idioma que el sitio destino.
 //
-// Caché por fuente + identidad (no por título): `seriesmap:v2:{prefix}:{key}`
+// Caché por fuente + identidad (no por título): `seriesmap:v3:{prefix}:{key}`
 // guarda el mapa completo {SxE → id de episodio} de la serie, así los
 // episodios siguientes de la misma serie son 1 lectura de KV.
 
@@ -85,8 +85,8 @@ export async function resolveSourceEpisode(
   env: Env
 ): Promise<SourceEpisodeResolution> {
   const kv = env?.STREAM_CACHE;
-  const mapKey = `seriesmap:v2:${def.prefix}:${identity.key}`;
-  const negKey = `seriesmap:v2nx:${def.prefix}:${identity.key}`;
+  const mapKey = `seriesmap:v3:${def.prefix}:${identity.key}`;
+  const negKey = `seriesmap:v3nx:${def.prefix}:${identity.key}`;
   const sxEKey = `${sxe.s}x${sxe.e}`;
 
   if (kv) {
