@@ -14,7 +14,6 @@ invocation_logs = true
 enabled = true
 
 [vars]
-TMDB_KEY     = ""
 # Non-Cloudflare HTML fetch proxy (deno/fetch.ts on Deno Deploy). latanime.org
 # blocks Cloudflare Worker egress; this relays its HTML from Deno's edge. See
 # deno/README.md to deploy your own, then set the URL here (+ /fetch).
