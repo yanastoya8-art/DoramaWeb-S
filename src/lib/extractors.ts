@@ -538,6 +538,23 @@ export async function addEmbedStreams(args: {
     }
   }
 
+  // Uqload uses generic HLS metadata rather than the Byse API. Route it
+  // through the Worker resolver so /e/<code> does not get misclassified.
+  if (/uqload\\./i.test(embed)) {
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+    add({
+      url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}`,
+      name: `${label} HLS`,
+      title: `▶ uqload — ${label}`,
+      behaviorHints: {
+        notWebReady: false,
+        filename: `${epSlug}.m3u8`,
+        bingeGroup: `${prefix}-uqload`,
+      },
+    });
+    return true;
+  }
+
   // BYSE_SHAPE_RE (familia byse, detectada por forma de API y NO por nombre):
   // rama de ÚLTIMA opción — otras familias (streamwish/dood/streamtape) usan
   // /e/ también, así que solo se evalúa cuando ninguna matcheó. El relay Deno
