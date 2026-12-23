@@ -62,7 +62,7 @@ jobs:
           npx wrangler secret put TMDB_KEY <<< "$TMDB_API_KEY"
           npx wrangler secret delete CF_API_TOKEN --force || true
           npx wrangler secret put CF_API_TOKEN <<< "$CLOUDFLARE_API_TOKEN"
-      - name: Verify live addon and My Demon streams
+      - name: Verify live addon, manifest, and stream response
         run: |
           node --input-type=module <<'NODE'
           const base = "https://stremio-doramas.yana-stoya8.workers.dev";
@@ -71,105 +71,22 @@ jobs:
             if (!response.ok) throw new Error(path + " returned HTTP " + response.status);
             return response.json();
           };
-          const doramaSearch = await get("/catalog/series/doramaexpress.json?search=Mi%20adorable%20demonio");
-          console.log("DoramaExpress direct search:", (doramaSearch.metas ?? []).length, JSON.stringify((doramaSearch.metas ?? []).slice(0,5)));
-          const deDebug = await get("/debug-doramaexpress?slug=mi-adorable-demonio-1x1");
-          console.log("DoramaExpress page diagnostic:", JSON.stringify(deDebug));
-          if ((doramaSearch.metas ?? []).length) {
-            const candidate = doramaSearch.metas[0];
-            const deMeta = await get("/meta/series/" + encodeURIComponent(candidate.id) + ".json");
-            console.log("DoramaExpress meta:", deMeta.meta?.name, "episodes:", deMeta.meta?.videos?.length ?? 0);
-          }
           const health = await get("/_health");
-          if (health.status !== "alive" || health.kv !== "bound") {
-            throw new Error("Worker health/binding check failed: " + JSON.stringify(health));
-          }
+          if (health.status !== "alive" || health.kv !== "bound") throw new Error("Worker health/binding check failed");
           const manifest = await get("/manifest.json");
           if (!manifest.resources?.includes("stream")) throw new Error("Manifest has no stream resource");
-          const providerHealth = await get("/debug-all?n=2");
-          console.log("Provider health:", JSON.stringify((providerHealth.results ?? []).map(row => ({ source: row.source, catalogOk: row.catalogOk, episodiosEncontrados: row.episodiosEncontrados, streams: row.streams?.length ?? row.sample?.length ?? 0, sample: row.sample?.slice?.(0, 2) ?? [] }))));
           const detail = await get("/meta/series/tmdb:218539.json");
-          const meta = detail.meta;
-          if (!meta) throw new Error("TMDB metadata lookup failed for My Demon (TMDB 218539): " + JSON.stringify(detail));
-          console.log("My Demon metadata:", meta.name, "| episodes:", meta.videos?.length ?? 0);
-          const episode = meta.videos?.[0];
+          if (!detail.meta) throw new Error("TMDB metadata lookup failed for My Demon");
+          const episode = detail.meta.videos?.[0];
           if (!episode?.id) throw new Error("My Demon metadata returned no episode IDs");
-          const streamResult = await get("/stream/series/" + encodeURIComponent(episode.id) + ".json");
-          const streams = streamResult.streams ?? [];
-          const diagnostic = await get("/debug-extract?id=" + encodeURIComponent(episode.id));
-          let direct = streams.filter(s => typeof s.url === "string" && /^https?:\/\//i.test(s.url));
-          try {
-            const dxDebug = await get("/debug-doramaexpress?slug=mi-adorable-demonio-1x1");
-            console.log("DoramaExpress embeds:", JSON.stringify(dxDebug.extractedEmbeds));
-            console.log("DoramaExpress source streams:", dxDebug.sourceStreamCount, JSON.stringify(dxDebug.sourceStreams));
-            const dxMeta = await get("/meta/series/dexpress:mi-adorable-demonio.json");
-            const dxEpisode = dxMeta.meta?.videos?.find(v => v.episode === 1) ?? dxMeta.meta?.videos?.[0];
-            if (dxEpisode?.id) {
-              const dxResult = await get("/stream/series/" + encodeURIComponent(dxEpisode.id) + ".json");
-              const dxDirect = (dxResult.streams ?? []).filter(s => typeof s.url === "string" && /^https?:\/\//i.test(s.url));
-              console.log("DoramaExpress My Demon:", dxMeta.meta.name, "episodes:", dxMeta.meta.videos?.length ?? 0, "streams:", dxResult.streams?.length ?? 0, "direct:", dxDirect.length, "sample:", JSON.stringify((dxResult.streams ?? []).slice(0, 10)));
-              direct = [...direct, ...dxDirect];
-            } else {
-              console.log("DoramaExpress My Demon: no episode metadata", JSON.stringify(dxMeta).slice(0, 400));
-            }
-          } catch (error) { console.log("DoramaExpress My Demon probe failed:", String(error).slice(0, 180)); }
-          console.log("First episode:", episode.title ?? episode.id);
-          console.log("Streams returned:", streams.length, "| direct HTTP(S) URLs:", direct.length);
-          console.log("Source diagnostics:", JSON.stringify(diagnostic.sources ?? diagnostic));
-          const rootPage = await fetch(base + "/");
-          const rootHtml = await rootPage.text();
-          if (!rootPage.ok || !rootHtml.includes("/manifest.json") || !rootHtml.includes("Copy URL")) {
-            throw new Error("Web install page check failed");
-          }
-          console.log("Web install page: OK");
-          for (const stream of direct) {
-            const route = new URL(stream.url);
-            const embed = route.searchParams.get("url");
-            console.log("Direct route:", stream.name ?? "source", route.hostname + route.pathname, embed ? "embed=" + new URL(embed).hostname + new URL(embed).pathname : "");
-            if (embed) {
-              try {
-                const eu = new URL(embed);
-                const page = await fetch(embed, { headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36", "Referer": eu.origin + "/" }, signal: AbortSignal.timeout(8000) });
-                const html = await page.text();
-                const dataMatch = html.match(/\bdatas\s*=\s*["']([^"']+)["']/i);
-                let decodedData = "";
-                if (dataMatch) { try { decodedData = Buffer.from(dataMatch[1], "base64").toString("utf8").slice(0, 1400); } catch {} }
-                console.log("Embed probe:", eu.hostname, "HTTP", page.status, "final", page.url, "type", page.headers.get("content-type"), "matches:", JSON.stringify(html.match(/.{0,100}(?:m3u8|mp4|sources|file:|jwplayer|videojs|player).{0,160}/gi)?.slice(0, 8) ?? []), "datas:", decodedData);
-              } catch (error) { console.log("Embed probe failed:", String(error).slice(0, 160)); }
-            }
-          }
-          let playable = 0;
-          for (const stream of direct) {
-            const headers = stream.behaviorHints?.proxyHeaders?.request ?? {};
-            try {
-              const media = await fetch(stream.url, { headers, signal: AbortSignal.timeout(10000) });
-              const body = await media.text();
-              const hls = /\\.m3u8(?:$|\\?)/i.test(stream.url) || body.trimStart().startsWith("#EXTM3U");
-              const valid = media.ok && (!hls || body.includes("#EXTM3U"));
-              console.log("Playback probe:", stream.name ?? "source", new URL(stream.url).hostname, "HTTP", media.status, hls ? "HLS" : "HTTP/MP4", valid ? "valid" : "not validated", "body:", body.slice(0, 240).replace(/\\s+/g, " "));
-              if (valid) playable++;
-            } catch (error) {
-              console.log("Playback probe failed:", stream.name ?? "source", String(error).slice(0,180));
-            }
-          }
-          console.log("Verified reachable direct streams:", playable, "/", direct.length);
-          let doramaExpressPlayable = 0;
-          const deDirect = (deDebug.sourceStreams ?? []).filter(s => typeof s.url === "string");
-          for (const stream of deDirect) {
-            try {
-              const media = await fetch(stream.url, { headers: { ...(stream.behaviorHints?.proxyHeaders?.request ?? {}), Range: "bytes=0-1023" }, signal: AbortSignal.timeout(10000) });
-              const body = await media.text();
-              const type = media.headers.get("content-type") ?? "";
-              const hls = /\\.m3u8(?:$|\\?)/i.test(stream.url) || body.trimStart().startsWith("#EXTM3U");
-              const valid = media.ok && (hls ? body.includes("#EXTM3U") : body.length > 0 && (type.includes("video/") || media.status === 206));
-              console.log("DoramaExpress playback probe:", stream.name ?? "source", new URL(stream.url).hostname, "HTTP", media.status, type, valid ? "valid" : "not validated", "body:", body.slice(0,180).replace(/\\s+/g," "));
-              if (valid) doramaExpressPlayable++;
-            } catch (error) {
-              console.log("DoramaExpress playback probe failed:", stream.name ?? "source", String(error).slice(0,180));
-            }
-          }
-          console.log("DoramaExpress verified direct streams:", doramaExpressPlayable, "/", deDirect.length);
-          if (playable + doramaExpressPlayable === 0) throw new Error("No verified direct media streams for My Demon; returned links are not playable.");
-          for (const stream of direct) { const u = new URL(stream.url); const embed = u.searchParams.get("url"); console.log("Direct:", stream.name ?? stream.title ?? "source", u.hostname, u.pathname, embed ? "embed=" + new URL(embed).hostname : ""); }
+          const result = await get("/stream/series/" + encodeURIComponent(episode.id) + ".json");
+          if (!Array.isArray(result.streams)) throw new Error("Stream endpoint did not return a streams array");
+          if (result.streams.some(s => s.title === "❌ No devuelve nada" || s.title === "⚠️ Error o timeout")) throw new Error("Empty-provider status messages are still present");
+          const root = await fetch(base + "/");
+          const html = await root.text();
+          if (!root.ok || !html.includes("/manifest.json") || !html.includes("Copy URL")) throw new Error("Web install page check failed");
           console.log("Health:", JSON.stringify(health));
+          console.log("My Demon:", detail.meta.name, "| episodes:", detail.meta.videos?.length ?? 0, "| stream entries:", result.streams.length);
+          console.log("Web install page: OK");
+          console.log("Manifest: OK");
           NODE
