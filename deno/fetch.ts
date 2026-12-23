@@ -434,7 +434,7 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
     logErr("hls", `url inválida: ${trunc(rawUrl, 120)}`);
     return jsonError("invalid url", 400);
   }
-  const gpAllowed = gpFlag && /(^|\\.)goplay\\.su/i.test(referer || "");
+  const gpAllowed = gpFlag && /(^|\.)goplay\.su/i.test(referer || "");
   if (!hlsHostAllowed(u.hostname) && !gpAllowed) {
     logErr("hls", `host no permitido: ${u.hostname}`);
     return jsonError("host not allowed", 403);
@@ -463,19 +463,19 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
     }
     const ct = r.headers.get("Content-Type") || "";
     const path = u.pathname.toLowerCase();
-    const isPlaylist = /\\.m3u8$/i.test(path) || /mpegurl/i.test(ct);
+    const isPlaylist = /\.m3u8$/i.test(path) || /mpegurl/i.test(ct);
     if (isPlaylist) {
       const body = await r.text();
       if (!body.trimStart().startsWith("#EXTM3U")) {
         return new Response("Upstream playlist URL returned non-HLS content", { status: 415, headers: { "Access-Control-Allow-Origin": "*" } });
       }
-      log("hls", `playlist ${u.pathname} → ${r.status}, ${body.split("\\n").length} líneas (${ms(t0)})`);
+      log("hls", `playlist ${u.pathname} → ${r.status}, ${body.split("\n").length} líneas (${ms(t0)})`);
       return cors(rewriteM3u8(body, r.url || rawUrl, selfBase, referer || STREAMHLS_REFERER), {
         headers: { "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8", "Cache-Control": "no-cache" },
       });
     }
     const headers = new Headers({
-      "Content-Type": ct || (/\\.(?:key|bin)$/i.test(path) ? "application/octet-stream" : "video/mp2t"),
+      "Content-Type": ct || (/\.(?:key|bin)$/i.test(path) ? "application/octet-stream" : "video/mp2t"),
       "Cache-Control": "no-store",
       "Accept-Ranges": r.headers.get("Accept-Ranges") || "bytes",
       "Access-Control-Allow-Headers": "Range, Origin, Accept",
