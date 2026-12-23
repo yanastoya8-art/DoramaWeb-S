@@ -50,7 +50,29 @@ export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
     });
     if (!r.ok) return new Response(`Upstream ${r.status}`, { status: r.status });
     const playlist = await r.text();
-    const isMaster = playlist.includes("#EXT-X-STREAM-INF");
+    // Reject HTML/error pages and image playlists masquerading as HLS.
+    // Some hosts return an #EXTM3U document whose "segments" are PNG/JPEG
+    // slides; Stremio accepts the filename hint but cannot decode them.
+    const lines = playlist.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (!lines[0]?.startsWith("#EXTM3U")) {
+      return new Response("Upstream did not return an HLS playlist", { status: 415 });
+    }
+    const isMaster = lines.some((line) => line.startsWith("#EXT-X-STREAM-INF"));
+    const imageEntry = lines.some((line) =>
+      !line.startsWith("#") && /\.(?:png|jpe?g|gif|webp|avif)(?:$|[?#])/i.test(line)
+    ) || lines.some((line) =>
+      line.startsWith("#EXT-X-MAP:") && /\.(?:png|jpe?g|gif|webp|avif)(?:$|[?#])/i.test(line)
+    );
+    if (imageEntry) {
+      return new Response("Rejected image-only playlist; no playable video segments", { status: 415 });
+    }
+    const mediaEntries = lines.filter((line) => !line.startsWith("#"));
+    if (isMaster && mediaEntries.length === 0) {
+      return new Response("HLS master playlist contains no variants", { status: 415 });
+    }
+    if (!isMaster && (!lines.some((line) => line.startsWith("#EXTINF")) || mediaEntries.length === 0)) {
+      return new Response("HLS media playlist contains no timed media segments", { status: 415 });
+    }
     const rewritten = playlist.split(/\r?\n/).map((line) => {
       const trimmed = line.trim();
       if (!trimmed) return line;
