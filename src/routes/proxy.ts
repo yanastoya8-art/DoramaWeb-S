@@ -3,15 +3,9 @@ import { fetchHtml } from "../lib/fetchHtml";
 import type { Env } from "../lib/types";
 import { MOBILE_UA, netFetch } from "../lib/http";
 
-// ---------------------------------------------------------------------------
-// Proxies HLS/segmentos: Stremio no puede reproducir m3u8 con CORS/Referer
-// restrictivos, así que el addon reescribe las playlists para que cada
-// recurso vuelva a pasar por el worker. Ambos comparten el patrón de headers
-// (UA móvil + Referer del site) que muchos hosts exigen para servir el video.
-// ---------------------------------------------------------------------------
+const EMBED_HOST_RE =
+  /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|filemoon|earnvid|morencius|bysevepoin|abyss|odnoklassniki|ok\\.ru|uqload|lulustream|luluvdo|luluvido|luluvid|lulu\\.st|dood|do7go|playmogo|ds2play|dsvplay|mp4upload|hexload|savefiles|streamhls|pixeldrain/i;
 
-/** Headers que usan los 2 proxies: Referer configurable vía ?ref= (default
- *  doramasflix.in) porque los hosts de streams pueden rechazar sin él. */
 function proxyHeaders(referer: string) {
   return {
     Referer: referer,
@@ -20,123 +14,176 @@ function proxyHeaders(referer: string) {
   };
 }
 
-/** /proxy/m3u8 — descarga la playlist, reescribe sus URLs (relativas→absoluto
- *  y todo apuntando de vuelta al worker) y la devuelve reescrita. */
+function resolvePlaylistUri(uri: string, playlistUrl: string): string {
+  return new URL(uri, playlistUrl).toString();
+}
+
+function isPlaylistUrl(value: string): boolean {
+  try {
+    return /\\.m3u8$/i.test(new URL(value).pathname);
+  } catch {
+    return /\\.m3u8(?:$|[?#])/i.test(value);
+  }
+}
+
+/** Rewrites every URI-bearing HLS tag and every media/variant line.
+ * Relative paths are resolved against the actual playlist URL (including
+ * nested directories and query strings), not by string concatenation. */
 export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
   const m3u8Url = url.searchParams.get("url");
   const referer = url.searchParams.get("ref") || "https://doramasflix.in/";
   if (!m3u8Url) return new Response("Missing url", { status: 400 });
   try {
-    const base = m3u8Url.substring(0, m3u8Url.lastIndexOf("/") + 1);
+    const source = new URL(m3u8Url);
+    if (!/^https?:$/.test(source.protocol)) return new Response("Invalid playlist URL", { status: 400 });
     const workerBase = new URL(request.url).origin;
-    const proxied = (absUrl: string, forceM3u8 = false) => {
-      const route = forceM3u8 || absUrl.includes(".m3u8") ? "m3u8" : "seg";
-      return `${workerBase}/proxy/${route}?url=${encodeURIComponent(
-        absUrl
-      )}&ref=${encodeURIComponent(referer)}`;
+    const proxied = (absoluteUrl: string, forcePlaylist = false) => {
+      const route = forcePlaylist || isPlaylistUrl(absoluteUrl) ? "m3u8" : "seg";
+      const target = new URL(`/proxy/${route}`, workerBase);
+      target.searchParams.set("url", absoluteUrl);
+      target.searchParams.set("ref", referer);
+      return target.toString();
     };
-    const r = await netFetch("direct", m3u8Url, {
+    const r = await netFetch("direct", source.toString(), {
       headers: proxyHeaders(referer),
       signal: AbortSignal.timeout(15000),
     });
     if (!r.ok) return new Response(`Upstream ${r.status}`, { status: r.status });
-    const m3u8Text = await r.text();
-    const isMaster = m3u8Text.includes("#EXT-X-STREAM-INF");
-    const rewritten = m3u8Text
-      .split("\n")
-      .map((line) => {
-        const trimmed = line.trim();
-        if (trimmed === "") return line;
-        if (trimmed.startsWith("#")) {
-          // URI="..." dentro de #EXT-X-KEY / #EXT-X-MEDIA / #EXT-X-MAP etc.
-          const uriM = line.match(/URI="([^"]+)"/);
-          if (!uriM) return line;
-          const absUri = uriM[1].startsWith("http")
-            ? uriM[1]
-            : base + uriM[1];
-          return line.replace(uriM[1], proxied(absUri));
-        }
-        // Línea normal: playlist o segmento (relativa al m3u8 que la traía)
-        const absUrl = trimmed.startsWith("http")
-          ? trimmed
-          : base + trimmed;
-        return proxied(absUrl, isMaster);
-      })
-      .join("\n");
+    const playlist = await r.text();
+    const isMaster = playlist.includes("#EXT-X-STREAM-INF");
+    const rewritten = playlist.split(/\\r?\\n/).map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return line;
+      if (trimmed.startsWith("#")) {
+        return line.replace(/URI="([^"]+)"/g, (_match, uri: string) => {
+          const absolute = resolvePlaylistUri(uri, source.toString());
+          return `URI="${proxied(absolute)}"`;
+        });
+      }
+      return proxied(resolvePlaylistUri(trimmed, source.toString()), isMaster);
+    }).join("\\n");
     return new Response(rewritten, {
       headers: {
-        "Content-Type": "application/vnd.apple.mpegurl",
+        "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8",
         "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Headers": "Range, Origin, Accept",
         "Cache-Control": "no-cache",
       },
     });
-  } catch (e) {
-    return new Response(String(e), { status: 500 });
-  }
-}
-
-/** /proxy/seg — passthrough del segmento binario tal cual (streaming, sin
- *  buffer completo). Los segmentos no cambian: cacheables 1h. */
-export async function proxySeg(url: URL): Promise<Response> {
-  const segUrl = url.searchParams.get("url");
-  const referer = url.searchParams.get("ref") || "https://doramasflix.in/";
-  if (!segUrl) return new Response("Missing url", { status: 400 });
-  try {
-    const r = await netFetch("direct", segUrl, {
-      headers: proxyHeaders(referer),
-    });
-    if (!r.ok) return new Response(`Upstream ${r.status}`, { status: r.status });
-    return new Response(r.body, {
-      headers: {
-        "Content-Type": r.headers.get("Content-Type") || "video/MP2T",
-        "Access-Control-Allow-Origin": "*",
-        "Cache-Control": "public, max-age=3600",
-      },
-    });
-  } catch (e) {
-    return new Response(String(e), { status: 500 });
-  }
-}
-
-
-
-/** /proxy/mp4 — Range-aware MP4 passthrough for hosts that gate media on
- * Referer. Streams the upstream body without buffering the whole file. */
-export async function proxyMp4(request: Request, url: URL): Promise<Response> {
-  const mediaUrl = url.searchParams.get("url");
-  const referer = url.searchParams.get("ref") || "https://doramaexpress.com/";
-  if (!mediaUrl) return new Response("Missing url", { status: 400 });
-  try {
-    const host = new URL(mediaUrl).hostname;
-    if (!/(dood|do7go|playmogo|ds2play|dsvplay)/i.test(host)) return new Response("MP4 host not allowed", { status: 403 });
-  } catch { return new Response("Invalid media URL", { status: 400 }); }
-  try {
-    const headers: Record<string, string> = { ...proxyHeaders(referer) };
-    const range = request.headers.get("Range");
-    if (range) headers.Range = range;
-    const r = await netFetch("direct", mediaUrl, {
-      headers,
-      redirect: "follow",
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!r.ok && r.status !== 206) return new Response(`Upstream ${r.status}`, { status: r.status });
-    const out = new Headers();
-    for (const key of ["Content-Type", "Content-Length", "Content-Range", "Last-Modified", "ETag"]) {
-      const value = r.headers.get(key);
-      if (value) out.set(key, value);
-    }
-    out.set("Accept-Ranges", r.headers.get("Accept-Ranges") || "bytes");
-    out.set("Access-Control-Allow-Origin", "*");
-    out.set("Cache-Control", "no-store");
-    return new Response(r.body, { status: r.status, headers: out });
   } catch (e) {
     return new Response(String(e), { status: 502 });
   }
 }
 
-/** Resolve a StreamWish embed and proxy its HLS playlist through this Worker.
- * This avoids depending on a third-party Deno relay whose endpoint may be
- * unavailable; all playlist/segment URLs are rewritten to this Worker. */
+/** HLS segment/key passthrough. */
+export async function proxySeg(url: URL): Promise<Response> {
+  const segUrl = url.searchParams.get("url");
+  const referer = url.searchParams.get("ref") || "https://doramasflix.in/";
+  if (!segUrl) return new Response("Missing url", { status: 400 });
+  try {
+    const target = new URL(segUrl);
+    if (!/^https?:$/.test(target.protocol)) return new Response("Invalid segment URL", { status: 400 });
+    const r = await netFetch("direct", target.toString(), { headers: proxyHeaders(referer) });
+    if (!r.ok) return new Response(`Upstream ${r.status}`, { status: r.status });
+    const headers = new Headers({
+      "Content-Type": r.headers.get("Content-Type") || "video/MP2T",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "Range, Origin, Accept",
+      "Cache-Control": "public, max-age=3600",
+    });
+    const length = r.headers.get("Content-Length");
+    if (length) headers.set("Content-Length", length);
+    return new Response(r.body, { headers });
+  } catch (e) {
+    return new Response(String(e), { status: 502 });
+  }
+}
+
+function validPublicMediaUrl(value: string): URL | null {
+  try {
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase();
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return null;
+    if (!host || host === "localhost" || host.endsWith(".localhost") ||
+        host.endsWith(".local") || host.endsWith(".internal") ||
+        host.endsWith(".test") || host.endsWith(".invalid") ||
+        /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host) || host.includes(":")) return null;
+    if (parsed.port && parsed.port !== "443") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/** Fetch media with manually checked redirects so a public embed cannot turn
+ * this endpoint into a redirect-based proxy to a private/local address. */
+async function fetchMediaWithSafeRedirects(
+  initialUrl: string,
+  headers: Record<string, string>,
+  range?: string | null
+): Promise<Response> {
+  let target = validPublicMediaUrl(initialUrl);
+  if (!target) throw new Error("Media URL must be a public HTTPS URL");
+  for (let hop = 0; hop <= 4; hop++) {
+    const requestHeaders = { ...headers };
+    if (range) requestHeaders.Range = range;
+    const response = await netFetch("direct", target.toString(), {
+      headers: requestHeaders,
+      redirect: "manual",
+      signal: AbortSignal.timeout(20000),
+    });
+    if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+    const location = response.headers.get("Location");
+    if (!location || hop === 4) throw new Error("Media redirect limit exceeded");
+    const next = validPublicMediaUrl(new URL(location, target).toString());
+    if (!next) throw new Error("Media redirect target is not allowed");
+    target = next;
+  }
+  throw new Error("Media redirect limit exceeded");
+}
+
+/** Range-aware MP4 passthrough. It never buffers or transcodes the video:
+ * bytes are streamed directly, preserving seeking and the upstream codec. */
+export async function proxyMp4(request: Request, url: URL): Promise<Response> {
+  const mediaUrl = url.searchParams.get("url");
+  const referer = url.searchParams.get("ref") || "";
+  if (!mediaUrl || !referer) return new Response("Missing media URL or embed referer", { status: 400 });
+  let embed: URL;
+  try {
+    embed = new URL(referer);
+  } catch {
+    return new Response("Invalid embed referer", { status: 400 });
+  }
+  if (!/^https?:$/.test(embed.protocol) || !EMBED_HOST_RE.test(embed.hostname)) {
+    return new Response("Embed host not allowed", { status: 403 });
+  }
+  if (!validPublicMediaUrl(mediaUrl)) return new Response("Media host not allowed", { status: 403 });
+  try {
+    const r = await fetchMediaWithSafeRedirects(mediaUrl, proxyHeaders(embed.toString()), request.headers.get("Range"));
+    if (!r.ok && r.status !== 206) return new Response(`Upstream ${r.status}`, { status: r.status });
+    const contentType = (r.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+    const looksMp4 = /\\.mp4$/i.test(new URL(r.url || mediaUrl).pathname) ||
+      contentType === "video/mp4" || contentType === "application/octet-stream";
+    if (!looksMp4) return new Response("Resolved URL did not return an MP4-compatible media response", { status: 415 });
+    const out = new Headers();
+    for (const key of ["Content-Type", "Content-Length", "Content-Range", "Last-Modified", "ETag"]) {
+      const value = r.headers.get(key);
+      if (value) out.set(key, value);
+    }
+    out.set("Content-Type", contentType || "video/mp4");
+    out.set("Accept-Ranges", r.headers.get("Accept-Ranges") || "bytes");
+    out.set("Access-Control-Allow-Origin", "*");
+    out.set("Access-Control-Allow-Headers", "Range, Origin, Accept");
+    out.set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges");
+    out.set("Cache-Control", "no-store");
+    return new Response(request.method === "HEAD" ? null : r.body, { status: r.status, headers: out });
+  } catch (e) {
+    return new Response(String(e), { status: 502 });
+  }
+}
+
+/** Resolve supported embed pages, preferring HLS and falling back to direct
+ * MP4 passthrough when the extractor identifies a progressive MP4 URL. */
 export async function proxyStreamwish(request: Request, url: URL, env?: Env): Promise<Response> {
   const embed = url.searchParams.get("url") || "";
   let parsed: URL;
@@ -145,7 +192,7 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
   } catch {
     return new Response("Invalid embed URL", { status: 400 });
   }
-  if (!/^https?:$/.test(parsed.protocol) || !/streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|filemoon|earnvid|morencius|bysevepoin|abyss|odnoklassniki|ok\.ru|uqload|lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(parsed.hostname)) {
+  if (!/^https?:$/.test(parsed.protocol) || !EMBED_HOST_RE.test(parsed.hostname)) {
     return new Response("Embed host not allowed", { status: 403 });
   }
   let media: { url: string; isHls: boolean } | null = null;
@@ -155,10 +202,10 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
     try {
       const html = await fetchHtml(embed, env);
       media = findMediaUrl(html);
-    } catch { /* fall through to a clear 502 */ }
+    } catch { /* extraction failed; return a clean 502 */ }
   }
   if (!media) return new Response("Could not resolve a direct media URL from this embed", { status: 502 });
-  if (media.isHls) {
+  if (media.isHls || isPlaylistUrl(media.url)) {
     const playlistUrl = new URL("/proxy/m3u8", request.url);
     playlistUrl.searchParams.set("url", media.url);
     playlistUrl.searchParams.set("ref", embed);
