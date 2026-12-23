@@ -247,7 +247,7 @@ export class KisskhOrgSource extends SourceBase {
     if (!html) return { streams: [] };
 
     const denoBase = denoBaseFromEnv(env);
-    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
     const { add, streams } = makeStreamDeduper();
 
     if (isMovie) {
