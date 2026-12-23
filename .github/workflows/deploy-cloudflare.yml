@@ -48,7 +48,7 @@ jobs:
           sed -i -E "s/(id[[:space:]]*=[[:space:]]*)\"?[a-f0-9]{32}\"?/\\1\"$KV_ID\"/" wrangler.toml
           grep -A3 '\[\[kv_namespaces\]\]' wrangler.toml
       - name: Deploy Worker
-        run: npx wrangler deploy --var "CF_ACCOUNT_ID:$CLOUDFLARE_ACCOUNT_ID"
+        run: npx wrangler deploy --var "CF_ACCOUNT_ID:$CLOUDFLARE_ACCOUNT_ID" --var "WORKER_BASE_URL:https://stremio-doramas.yana-stoya8.workers.dev"
       - name: Set runtime secrets
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
