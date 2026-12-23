@@ -418,23 +418,24 @@ export async function addEmbedStreams(args: {
   if (STREAMWISH_HOSTS_RE.test(embed)) {
     const mf = !denoBase ? mediaflowFromEnv(env) : null;
     const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
-    if (workerBase) {
+    // StreamWish/Lulu HLS tokens and segments can be tied to the resolver's
+    // egress IP. Resolve and rewrite them on the configured stable Deno IP.
+    // The Worker resolver is a fallback only when the Deno relay is absent.
+    const streamUrl = denoBase
+      ? `${denoBase}/streamwish?url=${encodeURIComponent(embed)}`
+      : workerBase
+        ? `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}`
+        : mf
+          ? mediaflowExtractorUrl(
+              mf,
+              /lulustream|luluvdo|luluvido|lulu\\.st/i.test(embed) ? "LuluStream" : "StreamWish",
+              embed,
+              "m3u8"
+            )
+          : "";
+    if (streamUrl) {
       add({
-        url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}`,
-        name: `${label} HLS`,
-        title: `▶ streamwish — ${label}`,
-        behaviorHints: {
-          notWebReady: false,
-          filename: `${epSlug}.m3u8`,
-          bingeGroup: `${prefix}-streamwish`,
-        },
-      });
-    } else if (mf) {
-      const host = /lulustream|luluvdo|luluvido|lulu\.st/i.test(embed)
-        ? "LuluStream"
-        : "StreamWish";
-      add({
-        url: mediaflowExtractorUrl(mf, host, embed, "m3u8"),
+        url: streamUrl,
         name: `${label} HLS`,
         title: `▶ streamwish — ${label}`,
         behaviorHints: {
