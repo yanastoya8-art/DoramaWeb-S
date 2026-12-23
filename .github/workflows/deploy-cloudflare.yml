@@ -104,7 +104,7 @@ jobs:
             if (dxEpisode?.id) {
               const dxResult = await get("/stream/series/" + encodeURIComponent(dxEpisode.id) + ".json");
               const dxDirect = (dxResult.streams ?? []).filter(s => typeof s.url === "string" && /^https?:\/\//i.test(s.url));
-              console.log("DoramaExpress My Demon:", dxMeta.meta.name, "episodes:", dxMeta.meta.videos?.length ?? 0, "streams:", dxResult.streams?.length ?? 0, "direct:", dxDirect.length);
+              console.log("DoramaExpress My Demon:", dxMeta.meta.name, "episodes:", dxMeta.meta.videos?.length ?? 0, "streams:", dxResult.streams?.length ?? 0, "direct:", dxDirect.length, "sample:", JSON.stringify((dxResult.streams ?? []).slice(0, 10)));
               direct = [...direct, ...dxDirect];
             } else {
               console.log("DoramaExpress My Demon: no episode metadata", JSON.stringify(dxMeta).slice(0, 400));
