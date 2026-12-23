@@ -588,19 +588,20 @@ export class OneTouchSource extends SourceBase {
         // Stremio cannot reliably play these DASH endpoints on all clients;
         // omit them rather than advertising a browser-only or dead stream.
         continue;
-      } else {
-        // MP4 directo u otro formato
+      } else if (/\.mp4(?:$|[?#])/i.test(url) || src.type === "mp4") {
+        const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
+        const relay = new URL("/proxy/mp4", workerBase);
+        relay.searchParams.set("url", url);
+        relay.searchParams.set("ref", SITE_URL);
         add({
-          url,
+          url: relay.toString(),
           name: `OneTouch (${serverName})`,
           title: `▶ OneTouch — ${serverName}${quality}`,
-          behaviorHints: {
-            notWebReady: false,
-            filename: `${identifier}-${playId}.mp4`,
-            bingeGroup: `onetouch-${serverName}`,
-          },
+          behaviorHints: { notWebReady: false, filename: `${identifier}-${playId}.mp4`, bingeGroup: `onetouch-${serverName}` },
           ...(subtitles.length ? { subtitles } : {}),
         });
+      } else {
+        continue;
       }
     }
 
