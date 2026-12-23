@@ -60,11 +60,29 @@ export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
       r = await netFetch("direct", source.toString(), {
         headers: {
           ...requestHeaders,
-          "User-Agent": 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          "User-Agent": CHROME_UA,
         },
         redirect: "follow",
         signal: AbortSignal.timeout(15000),
       });
+    }
+    // Some CDNs accept the site's root Referer but reject the nested embed
+    // path. Retry 400/403 with the origin root while preserving Chrome UA.
+    if (!r.ok && (r.status === 400 || r.status === 403)) {
+      try {
+        const rootReferer = new URL(referer).origin + "/";
+        if (rootReferer !== referer) {
+          r = await netFetch("direct", source.toString(), {
+            headers: {
+              ...proxyHeaders(rootReferer),
+              Accept: requestHeaders.Accept,
+              "User-Agent": CHROME_UA,
+            },
+            redirect: "follow",
+            signal: AbortSignal.timeout(12000),
+          });
+        }
+      } catch { /* retain the last upstream response */ }
     }
     if (!r.ok) return new Response(`Upstream ${r.status}`, { status: r.status });
     const playlist = await r.text();
@@ -148,6 +166,24 @@ export async function proxySeg(request: Request, url: URL): Promise<Response> {
         redirect: "follow",
         signal: AbortSignal.timeout(20000),
       });
+      if (!r.ok && r.status !== 206 && (r.status === 400 || r.status === 403)) {
+        try {
+          const rootReferer = new URL(referer).origin + "/";
+          if (rootReferer !== referer) {
+            const rootHeaders: Record<string, string> = {
+              ...proxyHeaders(rootReferer),
+              "User-Agent": CHROME_UA,
+              Accept: "*/*",
+            };
+            if (range) rootHeaders.Range = range;
+            r = await netFetch("direct", target.toString(), {
+              headers: rootHeaders,
+              redirect: "follow",
+              signal: AbortSignal.timeout(12000),
+            });
+          }
+        } catch { /* retain the last upstream response */ }
+      }
     }
     if (!r.ok && r.status !== 206) return new Response(`Upstream ${r.status}`, { status: r.status });
     const headers = new Headers({
