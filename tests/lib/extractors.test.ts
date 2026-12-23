@@ -49,6 +49,15 @@ describe("extractors puros", () => {
       isHls: true,
     });
 
+    expect(findMediaUrl('sources: ["https://cdn.uqload.test/video.mp4"]')).toEqual({
+      url: "https://cdn.uqload.test/video.mp4",
+      isHls: false,
+    });
+    expect(findMediaUrl('sources: ["https://cdn.uqload.test/master.m3u8"]')).toEqual({
+      url: "https://cdn.uqload.test/master.m3u8",
+      isHls: true,
+    });
+
     expect(
       findMediaUrl('<html>src="https://cdn.example/serie/video.mp4"</html>')
     ).toEqual({ url: "https://cdn.example/serie/video.mp4", isHls: false });
