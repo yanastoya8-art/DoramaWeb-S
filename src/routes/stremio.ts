@@ -98,6 +98,7 @@ export async function metaRoute(
 }
 
 /** /stream/{type}/{id}.json — fan-out de streams de las fuentes.
+ * Cache v6: invalida URLs de relay externas antiguas y fuerza el proxy del Worker.
  *  Solo cachea si encontró ≥1 stream (un resultado vacío se re-prueba la
  *  próxima vez en vez de quedar castigado hasta el TTL). */
 export async function streamRoute(
