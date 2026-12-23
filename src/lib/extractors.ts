@@ -297,10 +297,10 @@ function decodeHtmlEntitiesForMedia(value: string): string {
     .replace(/&amp;/gi, "&")
     .replace(/&#x2f;|&#47;/gi, "/")
     .replace(/&#x3a;|&#58;/gi, ":")
-    .replace(/\u0026/gi, "&")
-    .replace(/\u003d/gi, "=")
-    .replace(/\u002f/gi, "/")
-    .replace(/\\//g, "/");
+    .replace(/\\u0026/gi, "&")
+    .replace(/\\u003d/gi, "=")
+    .replace(/\\u002f/gi, "/")
+    .replace(/\\\//g, "/");
 }
 
 function mediaFromSourcesArray(source: string): { url: string; isHls: boolean } | null {
