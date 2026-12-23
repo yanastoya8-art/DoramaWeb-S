@@ -597,36 +597,36 @@ export function findMediaUrl(html: string): { url: string; isHls: boolean } | nu
   // at the actual closing quote instead of swallowing the next JSON fields.
   const source = decodeHtmlEntitiesForMedia(html);
   const jm = source.match(
-    /<script\\s+type="application\\/json">([\\s\\S]*?)<\\/script>/
+    /<script\s+type="application\/json">([\s\S]*?)<\/script>/
   );
   if (jm) {
     const voe = decodeVoe(jm[1].trim());
     if (voe && !isDecoyUrl(voe.url)) return voe;
   }
   const taggedMedia =
-    source.match(/<(?:video|source)\\b[^>]*src="([^"]+)"/i)?.[1] ||
-    source.match(/<meta\\b[^>]*(?:property|name)="og:video(?::url)?"[^>]*content="([^"]+)"/i)?.[1];
+    source.match(/<(?:video|source)\b[^>]*src="([^"]+)"/i)?.[1] ||
+    source.match(/<meta\b[^>]*(?:property|name)="og:video(?::url)?"[^>]*content="([^"]+)"/i)?.[1];
   if (taggedMedia && !isDecoyUrl(taggedMedia)) {
-    return { url: taggedMedia, isHls: /\\.m3u8(?:$|\\?)/i.test(taggedMedia) };
+    return { url: taggedMedia, isHls: /\.m3u8(?:$|\?)/i.test(taggedMedia) };
   }
 
   const m3u8 = firstRealMatch(
     source,
-    /https?:\\/\\/[^"'\\s\\\\<>]+\\.m3u8[^"'\\s\\\\<>]*/
+    /https?:\/\/[^"'\s\\<>]+\.m3u8[^"'\s\\<>]*/
   );
   if (m3u8) return { url: m3u8, isHls: true };
   const mf = firstRealMatch(
     source,
-    /https:\\/\\/download\\d+\\.mediafire\\.com[^"'\\s\\\\<>]+/
+    /https:\/\/download\d+\.mediafire\.com[^"'\s\\<>]+/
   );
   if (mf) return { url: mf, isHls: false };
   const mp4 = firstRealMatch(
     source,
-    /https?:\\/\\/[^"'\\s\\\\<>]+\\.mp4[^"'\\s\\\\<>]*/
+    /https?:\/\/[^"'\s\\<>]+\.mp4[^"'\s\\<>]*/
   );
   if (mp4) return { url: mp4, isHls: false };
   return null;
-
+}
 // ─── clasificación de embeds compartida por las fuentes ─────────────────────
 
 /** Clasifica un embed y añade el stream correspondiente al deduper compartido
