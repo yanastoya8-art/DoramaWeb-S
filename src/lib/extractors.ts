@@ -402,7 +402,19 @@ export async function addEmbedStreams(args: {
   // principal porque su reescritura HLS ya está verificada en producción.
   if (STREAMWISH_HOSTS_RE.test(embed)) {
     const mf = !denoBase ? mediaflowFromEnv(env) : null;
-    if (denoBase) {
+    const workerBase = (env?.WORKER_BASE_URL || "").trim().replace(/\\/+$/, "");
+    if (workerBase) {
+      add({
+        url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}`,
+        name: `${label} HLS`,
+        title: `▶ streamwish — ${label}`,
+        behaviorHints: {
+          notWebReady: false,
+          filename: `${epSlug}.m3u8`,
+          bingeGroup: `${prefix}-streamwish`,
+        },
+      });
+    } else if (denoBase) {
       add({
         url: `${denoBase}/streamwish?url=${encodeURIComponent(embed)}`,
         name: `${label} HLS`,
