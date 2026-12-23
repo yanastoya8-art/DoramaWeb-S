@@ -457,22 +457,31 @@ class PandramaSource extends SourceBase {
 
       // StreamWish & mirrors (sincronizado con deno/fetch.ts)
       if (STREAMWISH_HOSTS_RE.test(src)) {
+        const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
         if (denoBase) {
           add({
             url: `${denoBase}/streamwish?url=${encodeURIComponent(src)}`,
-            name: "Pandrama HLS",
-            title: `▶ ${serverName} — Pandrama`,
+            name: `Pandrama HLS (Deno)`,
+            title: `▶ ${serverName} — Pandrama [Deno]`,
             behaviorHints: {
               notWebReady: false,
               filename: "episode.m3u8",
               bingeGroup: "pandrama-streamwish",
             },
           });
-        } else {
+        }
+        // Independent fallback: a Deno-side fetch/DNS failure must not
+        // suppress a second resolver with a separate egress path.
+        if (workerBase) {
           add({
-            externalUrl: src,
-            name: "Pandrama 🌐",
-            title: `🌐 ${serverName} — Pandrama`,
+            url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(src)}&format=hls`,
+            name: `Pandrama HLS (Worker)`,
+            title: `▶ ${serverName} — Pandrama [Worker]`,
+            behaviorHints: {
+              notWebReady: false,
+              filename: "episode.m3u8",
+              bingeGroup: "pandrama-streamwish-worker",
+            },
           });
         }
         continue;
