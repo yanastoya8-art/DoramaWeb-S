@@ -296,7 +296,8 @@ function decodeHtmlEntitiesForMedia(value: string): string {
     .replace(/&#39;|&apos;|&#x27;/gi, "'")
     .replace(/&amp;/gi, "&")
     .replace(/&#x2f;|&#47;/gi, "/")
-    .replace(/&#x3a;|&#58;/gi, ":");
+    .replace(/&#x3a;|&#58;/gi, ":")
+    .replace(/\\\//g, "/");
 }
 
 export function findMediaUrl(html: string): { url: string; isHls: boolean } | null {
@@ -565,7 +566,22 @@ export async function addEmbedStreams(args: {
   // through the Worker resolver so /e/<code> does not get misclassified.
   if (embed.toLowerCase().includes("uqload")) {
     try {
-      const html = await fetchHtml(embed, env);
+      let html = "";
+      try { html = await fetchHtml(embed, env); } catch { /* direct retry below */ }
+      if (!html || !findMediaUrl(html)) {
+        const origin = new URL(embed).origin;
+        const response = await netFetch("direct", embed, {
+          headers: {
+            "User-Agent": CHROME_UA,
+            "Referer": origin + "/",
+            "Origin": origin,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          },
+          redirect: "follow",
+          signal: AbortSignal.timeout(10000),
+        });
+        if (response.ok) html = await response.text();
+      }
       const media = findMediaUrl(html);
       if (media) {
         const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
@@ -575,12 +591,12 @@ export async function addEmbedStreams(args: {
         target.searchParams.set("ref", embed);
         add({
           url: target.toString(),
-          name: `${label} ${media.isHls ? "HLS" : "MP4"}`,
-          title: `▶ uqload — ${label}`,
+          name: \`\${label} \${media.isHls ? "HLS" : "MP4"}\`,
+          title: \`▶ uqload — \${label}\`,
           behaviorHints: {
             notWebReady: false,
-            filename: `${epSlug}.${ext}`,
-            bingeGroup: `${prefix}-uqload-${ext}`,
+            filename: \`\${epSlug}.\${ext}\`,
+            bingeGroup: \`\${prefix}-uqload-\${ext}\`,
           },
         });
       }
