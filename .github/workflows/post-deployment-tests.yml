@@ -122,6 +122,9 @@ jobs:
                 if (!mediaUri) mediaUri = uriAttributes(mediaBody).find(uri => !/\.key(?:$|[?#])/i.test(uri)) || null;
                 if (!mediaUri) throw new Error('HLS media playlist has no segment URI');
                 const segmentUrl = new URL(mediaUri, mediaUrl).toString();
+                console.log('HLS playlist base:', mediaUrl);
+                console.log('HLS first segment:', segmentUrl);
+                console.log('HLS media playlist sample:', mediaBody.slice(0, 500));
                 const segmentResponse = await fetch(segmentUrl, {
                   headers: { ...headers, Range: 'bytes=0-8191' },
                   signal: AbortSignal.timeout(20000)
