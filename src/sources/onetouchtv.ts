@@ -568,7 +568,7 @@ export class OneTouchSource extends SourceBase {
         // Relay the playlist and every nested segment through the add-on
         // Worker. This keeps the OneTouch site Referer/Origin on segment
         // requests and rewrites relative variant, key and init-map URLs.
-        const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+        const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
         const playlistUrl = new URL("/proxy/m3u8", workerBase);
         playlistUrl.searchParams.set("url", url);
         playlistUrl.searchParams.set("ref", SITE_URL);
