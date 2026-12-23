@@ -67,6 +67,13 @@ jobs:
             if (!response.ok) throw new Error(path + " returned HTTP " + response.status);
             return response.json();
           };
+          const doramaSearch = await get("/catalog/series/doramaexpress.json?search=Mi%20adorable%20demonio");
+          console.log("DoramaExpress direct search:", (doramaSearch.metas ?? []).length, JSON.stringify((doramaSearch.metas ?? []).slice(0,5)));
+          if ((doramaSearch.metas ?? []).length) {
+            const candidate = doramaSearch.metas[0];
+            const deMeta = await get("/meta/series/" + encodeURIComponent(candidate.id) + ".json");
+            console.log("DoramaExpress meta:", deMeta.meta?.name, "episodes:", deMeta.meta?.videos?.length ?? 0);
+          }
           const health = await get("/_health");
           if (health.status !== "alive" || health.kv !== "bound") {
             throw new Error("Worker health/binding check failed: " + JSON.stringify(health));
