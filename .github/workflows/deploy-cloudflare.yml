@@ -56,3 +56,32 @@ jobs:
           printf '%s' "$CLOUDFLARE_API_TOKEN" | npx wrangler secret put CF_API_TOKEN
       - name: Deploy Worker
         run: npx wrangler deploy --var "CF_ACCOUNT_ID:$CLOUDFLARE_ACCOUNT_ID"
+      - name: Verify live addon and My Demon streams
+        run: |
+          node --input-type=module <<'NODE'
+          const base = "https://stremio-doramas.yana-stoya8.workers.dev";
+          const get = async (path) => {
+            const response = await fetch(base + path);
+            if (!response.ok) throw new Error(path + " returned HTTP " + response.status);
+            return response.json();
+          };
+          const health = await get("/_health");
+          if (health.status !== "alive" || health.kv !== "bound") {
+            throw new Error("Worker health/binding check failed: " + JSON.stringify(health));
+          }
+          const manifest = await get("/manifest.json");
+          if (!manifest.resources?.includes("stream")) throw new Error("Manifest has no stream resource");
+          const detail = await get("/meta/series/tmdb:218539.json");
+          const meta = detail.meta;
+          if (!meta) throw new Error("TMDB metadata lookup failed for My Demon (TMDB 218539): " + JSON.stringify(detail));
+          console.log("My Demon metadata:", meta.name, "| episodes:", meta.videos?.length ?? 0);
+          const episode = meta.videos?.[0];
+          if (!episode?.id) throw new Error("My Demon metadata returned no episode IDs");
+          const streamResult = await get("/stream/series/" + encodeURIComponent(episode.id) + ".json");
+          const streams = streamResult.streams ?? [];
+          const direct = streams.filter(s => typeof s.url === "string" && /^https?:\/\//i.test(s.url));
+          console.log("First episode:", episode.title ?? episode.id);
+          console.log("Streams returned:", streams.length, "| direct HTTP(S) URLs:", direct.length);
+          for (const stream of direct) console.log("Direct:", stream.name ?? stream.title ?? "source", /\.m3u8(?:$|\?)/i.test(stream.url) ? "HLS" : /\.mp4(?:$|\?)/i.test(stream.url) ? "MP4" : "HTTP");
+          console.log("Health:", JSON.stringify(health));
+          NODE
