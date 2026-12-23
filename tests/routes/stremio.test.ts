@@ -198,8 +198,8 @@ describe("streamRoute", () => {
       { url: "https://cdn.example/real.m3u8", name: "Real" },
     ]);
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
-    expect(kv.store.has("stream:v26:dlat:foo-1x1")).toBe(true);
-    expect(kv.ttls.get("stream:v26:dlat:foo-1x1")).toBe(30 * 60);
+    expect(kv.store.has("stream:v27:dlat:foo-1x1")).toBe(true);
+    expect(kv.ttls.get("stream:v27:dlat:foo-1x1")).toBe(30 * 60);
   });
 
   it("sin streams reales devuelve una lista vacía y no cachea", async () => {
@@ -221,7 +221,7 @@ describe("streamRoute", () => {
   it("sirve de caché sin llamar a getStreams", async () => {
     const { env } = envWithKv();
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
-    kv.store.set("stream:v26:x", JSON.stringify({ streams: [{ url: "u" }] }));
+    kv.store.set("stream:v27:x", JSON.stringify({ streams: [{ url: "u" }] }));
     const res = await streamRoute(url("/stream/series/x.json"), env);
     expect(await res!.json()).toEqual({ streams: [{ url: "u" }] });
     expect(mockedGetStreams).not.toHaveBeenCalled();
