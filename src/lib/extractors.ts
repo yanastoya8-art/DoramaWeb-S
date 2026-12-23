@@ -356,12 +356,9 @@ export async function addEmbedStreams(args: {
 }): Promise<boolean> {
   const { embed, epSlug, label, prefix, denoBase, add, hostFallback, env } =
     args;
-  const ext = () =>
-    add({
-      externalUrl: embed,
-      name: `${label} 🌐`,
-      title: `🌐 ${hostFromEmbed(embed, hostFallback)} — ${label}`,
-    });
+  // Do not return browser-only embed pages as if they were streams.
+  // Unsupported or unresolved providers are omitted from Stremio's player list.
+  const ext = () => {};
 
   // Família Dood (do7go/playmogo/dood*): MP4 progresivo vía pass_md5, gateado
   // por Referer — se relayan con Range passthrough: mediaflow /proxy/stream
@@ -572,25 +569,33 @@ export async function addEmbedStreams(args: {
   }
 
   // DoramaExpress tabs include Filemoon, Earnvid, Abyss and Ok.ru.
-  // Never advertise two guessed formats for one embed: the resolver detects
-  // the actual upstream media type and returns its matching MIME/content.
-  // An extensionless URL intentionally avoids lying to Stremio about HLS/MP4.
+  // Resolve the page before exposing a stream. Never manufacture both HLS and
+  // MP4 candidates from one embed: only advertise the format actually found.
   const genericHost = ["filemoon", "earnvid", "morencius", "abyss", "odnoklassniki", "ok.ru"].some((host) =>
     embed.toLowerCase().includes(host)
   );
   if (genericHost) {
-    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
-    const resolver = `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}`;
-    const hostLabel = hostFromEmbed(embed);
-    add({
-      url: resolver,
-      name: `${label} Auto`,
-      title: `▶ ${hostLabel} — ${label}`,
-      behaviorHints: {
-        notWebReady: false,
-        bingeGroup: `${prefix}-generic`,
-      },
-    });
+    try {
+      const html = await fetchHtml(embed, env);
+      const media = findMediaUrl(html);
+      if (media) {
+        const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+        const route = media.isHls ? "/proxy/m3u8" : "/proxy/mp4";
+        const target = new URL(route, workerBase);
+        target.searchParams.set("url", media.url);
+        target.searchParams.set("ref", embed);
+        add({
+          url: target.toString(),
+          name: `${label} ${media.isHls ? "HLS" : "MP4"}`,
+          title: `▶ ${hostFromEmbed(embed)} — ${label}`,
+          behaviorHints: {
+            notWebReady: false,
+            filename: `${epSlug}.${media.isHls ? "m3u8" : "mp4"}`,
+            bingeGroup: `${prefix}-generic-${media.isHls ? "hls" : "mp4"}`,
+          },
+        });
+      }
+    } catch { /* unresolved embed is deliberately omitted */ }
     return true;
   }
 
