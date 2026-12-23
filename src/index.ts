@@ -120,7 +120,7 @@ button.addEventListener("click",async()=>{try{await navigator.clipboard.writeTex
   const stream = await streamRoute(url, env);
   if (stream) return stream;
 
-  if (path === "/proxy/streamwish") return proxyStreamwish(request, url);
+  if (path === "/proxy/streamwish") return proxyStreamwish(request, url, env);
   if (path === "/proxy/m3u8") return proxyM3u8(request, url);
   if (path === "/proxy/seg") return proxySeg(url);
 
