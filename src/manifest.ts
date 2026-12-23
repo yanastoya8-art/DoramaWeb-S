@@ -61,6 +61,6 @@ export const MANIFEST = {
     "tmdb:", // catálogo propio "Doramas (TMDB)"
     "dlat:", "dplay:", "kplay:", "dflix:", "tudorama:", "pandrama:",
     "dyt:", "dsub:", "yandi:", "kisskh:", "onetouch:", "kissasia:", "korg:", "kclub:",
-    "gplay:",
+    "gplay:", "dexpress:",
   ],
 };
