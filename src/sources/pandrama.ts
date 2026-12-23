@@ -490,7 +490,7 @@ class PandramaSource extends SourceBase {
       if (src.includes("mp4upload.com")) {
         const u = await extractMp4upload(src);
         if (u) {
-          const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+          const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
           const relay = new URL("/proxy/mp4", workerBase);
           relay.searchParams.set("url", u);
           relay.searchParams.set("ref", src);
