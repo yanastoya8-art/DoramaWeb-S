@@ -207,15 +207,20 @@ export async function extractStreamwish(embedUrl: string): Promise<string | null
       redirect: "follow",
       signal: AbortSignal.timeout(10000),
     });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      console.error("[streamwish] embed fetch failed", r.status, new URL(r.url || embed).hostname);
+      return null;
+    }
     const html = await r.text();
     const unpacked = unpackPacker(html) || html;
     const m =
       unpacked.match(/"hls\d*"\s*:\s*"(https?:\/\/[^"]+\.m3u8[^"]*)"/) ||
       unpacked.match(/file\s*:\s*"(https?:\/\/[^"]+\.m3u8[^"]*)"/) ||
       unpacked.match(/https?:\/\/[^"'\\ ]+\.m3u8[^"'\\ ]*/);
+    if (!m) console.error("[streamwish] no HLS URL in embed HTML", new URL(embed).hostname, "packed=", unpacked !== html, html.slice(0, 360).replace(/\s+/g, " "));
     return m ? m[1] || m[0] : null;
-  } catch {
+  } catch (error) {
+    console.error("[streamwish] embed extraction threw", String(error).slice(0, 240));
     return null;
   }
 }
