@@ -247,6 +247,7 @@ export class KisskhOrgSource extends SourceBase {
     if (!html) return { streams: [] };
 
     const denoBase = denoBaseFromEnv(env);
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
     const { add, streams } = makeStreamDeduper();
 
     if (isMovie) {
@@ -261,6 +262,7 @@ export class KisskhOrgSource extends SourceBase {
             label: "KissKH.org",
             epSlug: `${slug}-movie`,
             denoBase,
+            workerBase,
             add,
           });
         }
@@ -344,6 +346,7 @@ export class KisskhOrgSource extends SourceBase {
         label: "KissKH.org",
         epSlug: `${slug}-1x${epNum}`,
         denoBase,
+        workerBase,
         add,
         subtitles: subTracks.slice(0, 5),
       });
@@ -357,6 +360,7 @@ export class KisskhOrgSource extends SourceBase {
     label,
     epSlug,
     denoBase,
+    workerBase,
     add,
     subtitles,
   }: {
@@ -364,6 +368,7 @@ export class KisskhOrgSource extends SourceBase {
     label: string;
     epSlug: string;
     denoBase: string;
+    workerBase: string;
     add: (st: any) => void;
     subtitles?: { id: string; url: string; lang: string; label: string }[];
   }) {
@@ -406,9 +411,14 @@ export class KisskhOrgSource extends SourceBase {
         ...(subtitles?.length ? { subtitles } : {}),
       });
     } else {
-      // rumble.cloud u otros CDNs abiertos sin hotlink protection
+      // Serve progressive MP4 through the Worker relay as well. Stremio clients
+      // do not reliably send the provider Referer; the relay preserves Range
+      // requests and supplies KissKH.org headers for Rumble/CDN media.
+      const playableUrl = workerBase
+        ? `${workerBase}/proxy/mp4?url=${encodeURIComponent(url)}&ref=${encodeURIComponent("https://kisskh.org/")}`
+        : url;
       add({
-        url,
+        url: playableUrl,
         name: `${label} MP4`,
         title: `▶ ${label} — directo`,
         behaviorHints: {
