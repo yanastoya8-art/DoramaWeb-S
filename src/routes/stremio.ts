@@ -3,7 +3,7 @@ import { json, safeDecode } from "../lib/http";
 import { TTL, cacheGet, cacheSet } from "../lib/cache";
 import { getCatalog } from "../services/catalog";
 import { getMeta } from "../services/meta";
-import { getStreams, sourceRows } from "../services/streams";
+import { getStreams } from "../services/streams";
 import { indexMetaSeries } from "../lib/identity/seriesIdentity";
 
 // ---------------------------------------------------------------------------
@@ -108,7 +108,7 @@ export async function streamRoute(
   const streamM = url.pathname.match(STREAM_RE);
   if (!streamM) return null;
   const id = safeDecode(streamM[2]);
-  const cached = await cacheGet(`stream:v16:${id}`, env.STREAM_CACHE);
+  const cached = await cacheGet(`stream:v17:${id}`, env.STREAM_CACHE);
   if (cached) return json(cached);
   try {
     const { isDecoyUrl } = await import("../lib/extractors");
@@ -119,15 +119,15 @@ export async function streamRoute(
     );
     // Filas informativas ("esta fuente no devuelve nada") al final, DESPUÉS
     // del filtro de decoys: no son decoys, son el diagnóstico por fuente.
-    const payload = {
-      streams: [...result.streams, ...sourceRows(result.sources)],
-    };
+    // Only playable streams are exposed. Empty providers and upstream
+    // failures are intentionally silent in Stremio's stream list.
+    const payload = { streams: result.streams };
     // Caché solo con streams reales: un episodio que falló en todas las
     // fuentes no debe quedar 30 min "vacío" por un fallo transitorio.
     if (result.streams.length > 0)
-      await cacheSet(`stream:v16:${id}`, payload, TTL.stream, env.STREAM_CACHE);
+      await cacheSet(`stream:v17:${id}`, payload, TTL.stream, env.STREAM_CACHE);
     return json(payload);
   } catch (e) {
-    return json({ streams: [], error: String(e) });
+    return json({ streams: [] });
   }
 }
