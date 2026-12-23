@@ -610,3 +610,155 @@ export class OneTouchSource extends SourceBase {
 }
 
 export const oneTouchSource = new OneTouchSource();
+      } else {
+        identifier = clean;
+        playId = "1";
+      }
+    }
+
+    if (!identifier || !playId) return { streams: [] };
+
+    // Intentar obtener el detalle del episodio
+    let epData: any = null;
+    try {
+      epData = await fetchDecrypted(`/web/vod/${identifier}/episode/${playId}`, env);
+    } catch {
+      // Fallback a buscar por título / slugmap si fuera necesario
+    }
+
+    if (!epData?.success || !epData?.result) {
+      // Intento alternativo con detalle de la serie si identifier era un slug general
+      try {
+        const detail = await fetchDecrypted(`/web/vod/${identifier}/detail`, env);
+        if (detail?.result?.episodes) {
+          const matchEp = detail.result.episodes.find(
+            (e: any) =>
+              String(e.episode) === String(playId) ||
+              String(e.playId) === String(playId)
+          );
+          if (matchEp && (matchEp.identifier !== identifier || matchEp.playId !== playId)) {
+            epData = await fetchDecrypted(
+              `/web/vod/${matchEp.identifier || identifier}/episode/${matchEp.playId || matchEp.episode}`,
+              env
+            );
+          }
+        }
+      } catch {}
+    }
+
+    if (!epData?.success || !epData?.result) {
+      // Rescate: el id puede venir del fan-out de OTRA fuente (su slug, no
+      // el de onetouch). El engine de slugmap.ts busca la serie por título
+      // (caché epmap 24 h) y devuelve el epSlug propio correcto para el
+      // SxE pedido; se reintenta con el identificador/número resuelto.
+      const epSlug = await this.toEpSlug(rawId, env);
+      const rescued = await this.resolveEpisodeSlug(epSlug, env);
+      if (rescued && rescued !== epSlug) {
+        const m = rescued.match(/^(.+)-(\d+)x(\d+)$/);
+        if (m) {
+          try {
+            epData = await fetchDecrypted(
+              `/web/vod/${m[1]}/episode/${m[3]}`,
+              env
+            );
+          } catch {}
+        }
+      }
+    }
+
+    if (!epData?.success || !epData?.result) {
+      return { streams: [] };
+    }
+
+    const res = epData.result;
+    const sources: any[] = Array.isArray(res.sources) ? res.sources : [];
+    const tracks: any[] = Array.isArray(res.track) ? res.track : [];
+
+    const { add, streams } = makeStreamDeduper();
+
+    // Formatear subtítulos
+    const langPriority: Record<string, number> = {
+      es: 0,
+      en: 1,
+      pt: 2,
+    };
+    // Una pista por idioma (el site puede repetir código); el resto de la
+    // prioridad las ordena después.
+    const seenLang = new Set<string>();
+    const subtitles = tracks
+      .filter((t) => t.file && /^https?:\/\//i.test(t.file))
+      .filter((t) => {
+        const key = String(t.code || t.name);
+        if (seenLang.has(key)) return false;
+        seenLang.add(key);
+        return true;
+      })
+      .sort((a, b) => {
+        const pa = langPriority[a.code] ?? 10;
+        const pb = langPriority[b.code] ?? 10;
+        return pa - pb;
+      })
+      .slice(0, 5)
+      .map((t) => ({
+        id: `onetouch-${t.code || t.name}`,
+        url: t.file,
+        ext: "vtt" as const,
+        lang: t.code || "und",
+        label: t.name || t.code || "Sub",
+      }));
+
+    for (const src of sources) {
+      const url = src.url;
+      if (!url || !/^https?:\/\//i.test(url)) continue;
+
+      const serverName = src.name || "OneTouch";
+      const quality = src.quality ? ` [${src.quality}]` : "";
+      const isHls = src.type === "hls" || /\.m3u8/i.test(url);
+      const isDash = src.type === "dash" || /\.mpd/i.test(url);
+
+      if (isHls) {
+        // Relay the playlist and every nested segment through the add-on
+        // Worker. This keeps the OneTouch site Referer/Origin on segment
+        // requests and rewrites relative variant, key and init-map URLs.
+        const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
+        const playlistUrl = new URL("/proxy/m3u8", workerBase);
+        playlistUrl.searchParams.set("url", url);
+        playlistUrl.searchParams.set("ref", SITE_URL);
+        const playableUrl = playlistUrl.toString();
+        add({
+          url: playableUrl,
+          name: `OneTouch (${serverName})`,
+          title: `▶ OneTouch — ${serverName}${quality}`,
+          behaviorHints: {
+            notWebReady: false,
+            filename: `${identifier}-${playId}.m3u8`,
+            bingeGroup: `onetouch-${serverName}`,
+          },
+          ...(subtitles.length ? { subtitles } : {}),
+        });
+      } else if (isDash) {
+        // Stremio cannot reliably play these DASH endpoints on all clients;
+        // omit them rather than advertising a browser-only or dead stream.
+        continue;
+      } else if (/\.mp4(?:$|[?#])/i.test(url) || src.type === "mp4") {
+        const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
+        const relay = new URL("/proxy/mp4", workerBase);
+        relay.searchParams.set("url", url);
+        relay.searchParams.set("ref", SITE_URL);
+        add({
+          url: relay.toString(),
+          name: `OneTouch (${serverName})`,
+          title: `▶ OneTouch — ${serverName}${quality}`,
+          behaviorHints: { notWebReady: false, filename: `${identifier}-${playId}.mp4`, bingeGroup: `onetouch-${serverName}` },
+          ...(subtitles.length ? { subtitles } : {}),
+        });
+      } else {
+        continue;
+      }
+    }
+
+    return { streams };
+  }
+}
+
+export const oneTouchSource = new OneTouchSource();
