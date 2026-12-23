@@ -4,7 +4,7 @@ import { MANIFEST } from "./manifest";
 import { LOGO_PNG_BASE64 } from "./logo";
 import { handleDebug, isDebugPath } from "./debug";
 import { catalogRoute, metaRoute, streamRoute } from "./routes/stremio";
-import { proxyM3u8, proxySeg } from "./routes/proxy";
+import { proxyM3u8, proxySeg, proxyStreamwish } from "./routes/proxy";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -120,6 +120,7 @@ button.addEventListener("click",async()=>{try{await navigator.clipboard.writeTex
   const stream = await streamRoute(url, env);
   if (stream) return stream;
 
+  if (path === "/proxy/streamwish") return proxyStreamwish(request, url);
   if (path === "/proxy/m3u8") return proxyM3u8(request, url);
   if (path === "/proxy/seg") return proxySeg(url);
 
