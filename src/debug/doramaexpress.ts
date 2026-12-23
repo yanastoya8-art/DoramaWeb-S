@@ -8,6 +8,7 @@ export async function debugDoramaExpress(url: URL, env: Env): Promise<Response> 
   const page = `https://doramaexpress.com/episodio/${slug}/`;
   try {
     const html = await fetchHtml(page, env);
+    const inspect = await doramaExpressSource.inspectEpisode(slug, env);
     const snippets = [...html.matchAll(/.{0,180}(?:iframe|player|server|earnvid|filemoon|doodstream|uqload|lulu|abyss|ok[.]ru|data-player|data-src).{0,260}/gi)]
       .slice(0, 20)
       .map((m) => m[0].replace(/\s+/g, " ").slice(0, 460));
