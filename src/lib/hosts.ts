@@ -5,7 +5,7 @@ export const CHALLENGE_HOSTS_RE =
 
 /** Hosts/mirrors de StreamWish admitidos por el relay Deno (/streamwish).
  * Incluye la familia "filelions" (lulu) — embeds que hace hop entre dominios
- * (lulustream→luluvdo) y sirve master.m3u8 en CDN cdn-tnmr.* (verificado en
+ * (lulustream→luluvdo→luluvid) y sirve master.m3u8 en CDN cdn-tnmr.* (verificado en
  * sondas reales: unresolved con extractStreamwish tal cual).
  * Mantener sincronizada con la allowlist de /streamwish en deno/fetch.ts. */
 export const STREAMWISH_HOSTS_RE =
