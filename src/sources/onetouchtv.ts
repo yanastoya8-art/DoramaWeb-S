@@ -565,8 +565,16 @@ export class OneTouchSource extends SourceBase {
       const isDash = src.type === "dash" || /\.mpd/i.test(url);
 
       if (isHls) {
+        // OneTouch media URLs are served from devcorp.me and can require the
+        // same source-side egress/referer for both playlists and segments.
+        // Relay the entire HLS tree through the configured Deno endpoint so
+        // nested playlists, init maps, keys and segments retain that context.
+        const denoBase = denoBaseFromEnv(env);
+        const playableUrl = denoBase
+          ? `${denoBase}/hls?u=${encodeURIComponent(url)}&r=${encodeURIComponent(SITE_URL)}`
+          : url;
         add({
-          url,
+          url: playableUrl,
           name: `OneTouch (${serverName})`,
           title: `▶ OneTouch — ${serverName}${quality}`,
           behaviorHints: {
@@ -577,20 +585,9 @@ export class OneTouchSource extends SourceBase {
           ...(subtitles.length ? { subtitles } : {}),
         });
       } else if (isDash) {
-        // Formato DASH (.mpd): soporte irregular en clientes Stremio (sobre
-        // todo web) — se marca notWebReady para que el cliente decida
-        // (external/abrir fuera) en vez de intentar reproducir y fallar.
-        add({
-          url,
-          name: `OneTouch DASH (${serverName})`,
-          title: `▶ OneTouch (DASH) — ${serverName}${quality}`,
-          behaviorHints: {
-            notWebReady: true,
-            filename: `${identifier}-${playId}.mpd`,
-            bingeGroup: `onetouch-${serverName}`,
-          },
-          ...(subtitles.length ? { subtitles } : {}),
-        });
+        // Stremio cannot reliably play these DASH endpoints on all clients;
+        // omit them rather than advertising a browser-only or dead stream.
+        continue;
       } else {
         // MP4 directo u otro formato
         add({
