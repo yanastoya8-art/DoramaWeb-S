@@ -176,7 +176,7 @@ describe("streamRoute", () => {
     expect(await streamRoute(url("/catalog/series/x.json"), env)).toBeNull();
   });
 
-  it("filtra decoys, añade sourceRows y cachea si hay streams reales", async () => {
+  it("filtra decoys, omite proveedores vacíos y cachea si hay streams reales", async () => {
     const { env } = envWithKv();
     mockedGetStreams.mockResolvedValueOnce({
       streams: [
@@ -196,14 +196,13 @@ describe("streamRoute", () => {
     expect(mockedGetStreams).toHaveBeenCalledWith("dlat:foo-1x1", env);
     expect(payload.streams).toEqual([
       { url: "https://cdn.example/real.m3u8", name: "Real" },
-      { name: "B", title: "❌ No devuelve nada", externalUrl: "https://b" },
     ]);
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
-    expect(kv.store.has("stream:v16:dlat:foo-1x1")).toBe(true);
-    expect(kv.ttls.get("stream:v16:dlat:foo-1x1")).toBe(30 * 60);
+    expect(kv.store.has("stream:v17:dlat:foo-1x1")).toBe(true);
+    expect(kv.ttls.get("stream:v17:dlat:foo-1x1")).toBe(30 * 60);
   });
 
-  it("sin streams reales solo devuelve sourceRows y no cachea", async () => {
+  it("sin streams reales devuelve una lista vacía y no cachea", async () => {
     const { env } = envWithKv();
     mockedGetStreams.mockResolvedValueOnce({
       streams: [],
@@ -213,9 +212,8 @@ describe("streamRoute", () => {
     });
     const res = await streamRoute(url("/stream/series/x.json"), env);
     const payload = (await res!.json()) as any;
-    expect(payload.streams).toEqual([
-      { name: "B", title: "⚠️ Error o timeout", externalUrl: "https://b" },
-    ]);
+    expect(payload.streams).toEqual([]);
+    expect(payload.error).toBeUndefined();
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
     expect(kv.store.size).toBe(0);
   });
@@ -223,7 +221,7 @@ describe("streamRoute", () => {
   it("sirve de caché sin llamar a getStreams", async () => {
     const { env } = envWithKv();
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
-    kv.store.set("stream:v16:x", JSON.stringify({ streams: [{ url: "u" }] }));
+    kv.store.set("stream:v17:x", JSON.stringify({ streams: [{ url: "u" }] }));
     const res = await streamRoute(url("/stream/series/x.json"), env);
     expect(await res!.json()).toEqual({ streams: [{ url: "u" }] });
     expect(mockedGetStreams).not.toHaveBeenCalled();
@@ -233,6 +231,6 @@ describe("streamRoute", () => {
     const { env } = envWithKv();
     mockedGetStreams.mockRejectedValueOnce(new Error("boom"));
     const res = await streamRoute(url("/stream/series/x.json"), env);
-    expect(await res!.json()).toEqual({ streams: [], error: "Error: boom" });
+    expect(await res!.json()).toEqual({ streams: [] });
   });
 });
