@@ -76,7 +76,8 @@ jobs:
           const deDebug = await get("/debug-doramaexpress?slug=mi-adorable-demonio-1x1");
           console.log("DoramaExpress page diagnostic:", JSON.stringify(deDebug));
           const directDoramaEpisode = await get("/stream/series/" + encodeURIComponent("dexpress:mi-adorable-demonio-1x1") + ".json");
-          console.log("DoramaExpress direct episode:", JSON.stringify((directDoramaEpisode.streams ?? []).filter(s => String(s.name || "").includes("DoramaExpress"))));
+          const deEntries = (directDoramaEpisode.streams ?? []).filter(s => s.url || s.externalUrl);
+          console.log("DoramaExpress direct episode entries:", JSON.stringify(deEntries.map(s => ({name:s.name, host:s.url ? new URL(s.url).hostname : null, externalUrl:s.externalUrl}))));
           if ((doramaSearch.metas ?? []).length) {
             const candidate = doramaSearch.metas[0];
             const deMeta = await get("/meta/series/" + encodeURIComponent(candidate.id) + ".json");
