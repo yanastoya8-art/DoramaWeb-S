@@ -199,8 +199,8 @@ describe("streamRoute", () => {
       { name: "B", title: "❌ No devuelve nada", externalUrl: "https://b" },
     ]);
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
-    expect(kv.store.has("stream:v6:dlat:foo-1x1")).toBe(true);
-    expect(kv.ttls.get("stream:v6:dlat:foo-1x1")).toBe(30 * 60);
+    expect(kv.store.has("stream:v7:dlat:foo-1x1")).toBe(true);
+    expect(kv.ttls.get("stream:v7:dlat:foo-1x1")).toBe(30 * 60);
   });
 
   it("sin streams reales solo devuelve sourceRows y no cachea", async () => {
@@ -223,7 +223,7 @@ describe("streamRoute", () => {
   it("sirve de caché sin llamar a getStreams", async () => {
     const { env } = envWithKv();
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
-    kv.store.set("stream:v6:x", JSON.stringify({ streams: [{ url: "u" }] }));
+    kv.store.set("stream:v7:x", JSON.stringify({ streams: [{ url: "u" }] }));
     const res = await streamRoute(url("/stream/series/x.json"), env);
     expect(await res!.json()).toEqual({ streams: [{ url: "u" }] });
     expect(mockedGetStreams).not.toHaveBeenCalled();
