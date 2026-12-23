@@ -99,6 +99,37 @@ export async function proxySeg(url: URL): Promise<Response> {
 }
 
 
+
+/** /proxy/mp4 — Range-aware MP4 passthrough for hosts that gate media on
+ * Referer. Streams the upstream body without buffering the whole file. */
+export async function proxyMp4(request: Request, url: URL): Promise<Response> {
+  const mediaUrl = url.searchParams.get("url");
+  const referer = url.searchParams.get("ref") || "https://doramaexpress.com/";
+  if (!mediaUrl) return new Response("Missing url", { status: 400 });
+  try {
+    const headers: Record<string, string> = { ...proxyHeaders(referer) };
+    const range = request.headers.get("Range");
+    if (range) headers.Range = range;
+    const r = await netFetch("direct", mediaUrl, {
+      headers,
+      redirect: "follow",
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!r.ok && r.status !== 206) return new Response(`Upstream ${r.status}`, { status: r.status });
+    const out = new Headers();
+    for (const key of ["Content-Type", "Content-Length", "Content-Range", "Last-Modified", "ETag"]) {
+      const value = r.headers.get(key);
+      if (value) out.set(key, value);
+    }
+    out.set("Accept-Ranges", r.headers.get("Accept-Ranges") || "bytes");
+    out.set("Access-Control-Allow-Origin", "*");
+    out.set("Cache-Control", "no-store");
+    return new Response(r.body, { status: r.status, headers: out });
+  } catch (e) {
+    return new Response(String(e), { status: 502 });
+  }
+}
+
 /** Resolve a StreamWish embed and proxy its HLS playlist through this Worker.
  * This avoids depending on a third-party Deno relay whose endpoint may be
  * unavailable; all playlist/segment URLs are rewritten to this Worker. */
@@ -113,17 +144,24 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
   if (!/^https?:$/.test(parsed.protocol) || !/streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|uqload|lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(parsed.hostname)) {
     return new Response("Embed host not allowed", { status: 403 });
   }
-  let master = await extractStreamwish(embed);
-  if (!master) {
+  let media: { url: string; isHls: boolean } | null = null;
+  const master = await extractStreamwish(embed);
+  if (master) media = { url: master, isHls: true };
+  if (!media) {
     try {
       const html = await fetchHtml(embed, env);
-      const media = findMediaUrl(html);
-      if (media?.isHls) master = media.url;
+      media = findMediaUrl(html);
     } catch { /* fall through to a clear 502 */ }
   }
-  if (!master) return new Response("Could not resolve an HLS playlist from this embed", { status: 502 });
-  const playlistUrl = new URL("/proxy/m3u8", request.url);
-  playlistUrl.searchParams.set("url", master);
-  playlistUrl.searchParams.set("ref", embed);
-  return proxyM3u8(request, playlistUrl);
+  if (!media) return new Response("Could not resolve a direct media URL from this embed", { status: 502 });
+  if (media.isHls) {
+    const playlistUrl = new URL("/proxy/m3u8", request.url);
+    playlistUrl.searchParams.set("url", media.url);
+    playlistUrl.searchParams.set("ref", embed);
+    return proxyM3u8(request, playlistUrl);
+  }
+  const mp4Url = new URL("/proxy/mp4", request.url);
+  mp4Url.searchParams.set("url", media.url);
+  mp4Url.searchParams.set("ref", embed);
+  return proxyMp4(request, mp4Url);
 }
