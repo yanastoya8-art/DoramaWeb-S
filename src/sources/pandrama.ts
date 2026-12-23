@@ -392,8 +392,12 @@ class PandramaSource extends SourceBase {
         src.includes("pandrama.vip/hls") ||
         src.includes("pandrama.tv/hls")
       ) {
+        const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
+        const playlistUrl = new URL("/proxy/m3u8", workerBase);
+        playlistUrl.searchParams.set("url", src);
+        playlistUrl.searchParams.set("ref", PANDRAMA_BASE + "/");
         add({
-          url: src,
+          url: playlistUrl.toString(),
           name: "Pandrama HLS",
           title: `▶ ${serverName} — Pandrama`,
           behaviorHints: {
@@ -401,11 +405,6 @@ class PandramaSource extends SourceBase {
             filename: "episode.m3u8",
             bingeGroup: "pandrama-hls",
           },
-        });
-        add({
-          externalUrl: src,
-          name: "Pandrama 🌐",
-          title: `🌐 ${serverName} (HLS Directo) — Pandrama`,
         });
         continue;
       }
