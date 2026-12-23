@@ -93,7 +93,19 @@ jobs:
           const streamResult = await get("/stream/series/" + encodeURIComponent(episode.id) + ".json");
           const streams = streamResult.streams ?? [];
           const diagnostic = await get("/debug-extract?id=" + encodeURIComponent(episode.id));
-          const direct = streams.filter(s => typeof s.url === "string" && /^https?:\/\//i.test(s.url));
+          let direct = streams.filter(s => typeof s.url === "string" && /^https?:\/\//i.test(s.url));
+          try {
+            const dxMeta = await get("/meta/series/dexpress:mi-adorable-demonio.json");
+            const dxEpisode = dxMeta.meta?.videos?.find(v => v.episode === 1) ?? dxMeta.meta?.videos?.[0];
+            if (dxEpisode?.id) {
+              const dxResult = await get("/stream/series/" + encodeURIComponent(dxEpisode.id) + ".json");
+              const dxDirect = (dxResult.streams ?? []).filter(s => typeof s.url === "string" && /^https?:\/\//i.test(s.url));
+              console.log("DoramaExpress My Demon:", dxMeta.meta.name, "episodes:", dxMeta.meta.videos?.length ?? 0, "streams:", dxResult.streams?.length ?? 0, "direct:", dxDirect.length);
+              direct = [...direct, ...dxDirect];
+            } else {
+              console.log("DoramaExpress My Demon: no episode metadata", JSON.stringify(dxMeta).slice(0, 400));
+            }
+          } catch (error) { console.log("DoramaExpress My Demon probe failed:", String(error).slice(0, 180)); }
           console.log("First episode:", episode.title ?? episode.id);
           console.log("Streams returned:", streams.length, "| direct HTTP(S) URLs:", direct.length);
           console.log("Source diagnostics:", JSON.stringify(diagnostic.sources ?? diagnostic));
