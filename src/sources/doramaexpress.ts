@@ -5,7 +5,7 @@ import { SourceBase, SourceCard, SourceEpisode } from "./base";
 
 const DORAMAEXPRESS_BASE = "https://doramaexpress.com";
 
-/** DoramaExpress (WordPress/Dooplay-style pages): series at /serie/<slug>,
+/** DoramaExpress (WordPress/Dooplay-style pages; diagnostics at /debug-doramaexpress): series at /serie/<slug>,
  * episodes at /episodio/<slug>-SxE. The episode page exposes multiple
  * provider tabs; keep every external host and let the shared extractors
  * resolve known direct-media providers. */
