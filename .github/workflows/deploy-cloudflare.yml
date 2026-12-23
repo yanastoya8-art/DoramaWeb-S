@@ -73,6 +73,8 @@ jobs:
           };
           const doramaSearch = await get("/catalog/series/doramaexpress.json?search=Mi%20adorable%20demonio");
           console.log("DoramaExpress direct search:", (doramaSearch.metas ?? []).length, JSON.stringify((doramaSearch.metas ?? []).slice(0,5)));
+          const deDebug = await get("/debug-doramaexpress?slug=mi-adorable-demonio-1x1");
+          console.log("DoramaExpress page diagnostic:", JSON.stringify(deDebug));
           const directDoramaEpisode = await get("/stream/series/" + encodeURIComponent("dexpress:mi-adorable-demonio-1x1") + ".json");
           console.log("DoramaExpress direct episode:", JSON.stringify((directDoramaEpisode.streams ?? []).filter(s => String(s.name || "").includes("DoramaExpress"))));
           if ((doramaSearch.metas ?? []).length) {
