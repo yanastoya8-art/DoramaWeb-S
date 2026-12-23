@@ -98,7 +98,7 @@ export async function metaRoute(
 }
 
 /** /stream/{type}/{id}.json — fan-out de streams de las fuentes.
- * Cache v19: invalidates stale provider results and media-format hints after direct HLS/MP4 output changes.
+ * Cache v20: invalidates stale provider results and media-format hints after direct HLS/MP4 output changes.
  *  Solo cachea si encontró ≥1 stream (un resultado vacío se re-prueba la
  *  próxima vez en vez de quedar castigado hasta el TTL). */
 export async function streamRoute(
@@ -108,14 +108,15 @@ export async function streamRoute(
   const streamM = url.pathname.match(STREAM_RE);
   if (!streamM) return null;
   const id = safeDecode(streamM[2]);
-  const cached = await cacheGet(`stream:v19:${id}`, env.STREAM_CACHE);
+  const cached = await cacheGet(`stream:v20:${id}`, env.STREAM_CACHE);
   if (cached) return json(cached);
   try {
     const { isDecoyUrl } = await import("../lib/extractors");
     const result = await getStreams(id, env);
     result.streams = result.streams.filter(
       (st: { url?: string; externalUrl?: string }) =>
-        !isDecoyUrl(st.url || st.externalUrl || "")
+        typeof st.url === "string" && /^https?:\\/\\//i.test(st.url) &&
+        !isDecoyUrl(st.url)
     );
     // Filas informativas ("esta fuente no devuelve nada") al final, DESPUÉS
     // del filtro de decoys: no son decoys, son el diagnóstico por fuente.
@@ -125,7 +126,7 @@ export async function streamRoute(
     // Caché solo con streams reales: un episodio que falló en todas las
     // fuentes no debe quedar 30 min "vacío" por un fallo transitorio.
     if (result.streams.length > 0)
-      await cacheSet(`stream:v19:${id}`, payload, TTL.stream, env.STREAM_CACHE);
+      await cacheSet(`stream:v20:${id}`, payload, TTL.stream, env.STREAM_CACHE);
     return json(payload);
   } catch (e) {
     return json({ streams: [] });
