@@ -88,6 +88,13 @@ describe("extractors puros", () => {
       isHls: true,
     });
 
+    // Provider-specific source objects carry the actual resolution/audio fields.
+    expect(findMediaUrl('player.setup({sources:[{file:"https://cdn.example/master.m3u8",type:"application/x-mpegURL",quality:"Full HD",audioLanguage:"es"}]})')).toMatchObject({
+      url: "https://cdn.example/master.m3u8",
+      quality: "1080p",
+      audioLanguage: "Spanish",
+    });
+
     // Uqload also uses object-based sources arrays and can offer multiple
     // formats/qualities. Prefer the actual HLS/MP4 media field, not a poster.
     expect(findMediaUrl('player.setup({sources:[{file:"https://cdn.uqload.test/video.mp4",type:"video/mp4"},{file:"https://cdn.uqload.test/master.m3u8",type:"application/x-mpegURL"}]})')).toMatchObject({
