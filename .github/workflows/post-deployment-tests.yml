@@ -44,6 +44,35 @@ jobs:
           if (!Array.isArray(result.streams)) throw new Error('Stream endpoint has no streams array');
 
           const playableCandidates = result.streams.filter(s => typeof s.url === 'string' && /^https?:\/\//i.test(s.url));
+          // One-off diagnostics for JS-only player embeds: print the browser-rendered
+          // HTML/media extraction result so provider failures can be fixed precisely.
+          const debugged = new Set();
+          for (const stream of playableCandidates) {
+            const title = (stream.title || '').toLowerCase();
+            const provider = title.includes('lulu') ? 'lulu' : title.includes('streamwish') ? 'streamwish' : '';
+            if (!provider || debugged.has(provider)) continue;
+            const embed = new URL(stream.url).searchParams.get('url');
+            if (!embed) continue;
+            try {
+              const debugUrl = new URL('/debug-render', base);
+              debugUrl.searchParams.set('url', embed);
+              debugUrl.searchParams.set('ref', embed);
+              debugUrl.searchParams.set('wait', 'networkidle2');
+              const debugResponse = await fetch(debugUrl, { signal: AbortSignal.timeout(30000) });
+              const debugData = await debugResponse.json();
+              console.log('Browser render diagnostic:', provider, JSON.stringify({
+                status: debugResponse.status,
+                htmlLen: debugData.htmlLen,
+                isChallenge: debugData.isChallenge,
+                media: debugData.media,
+                snippet: (debugData.snippet || '').slice(0, 800),
+                error: debugData.error
+              }));
+              debugged.add(provider);
+            } catch (e) {
+              console.log('Browser render diagnostic failed:', provider, String(e).slice(0, 200));
+            }
+          }
           console.log('Health:', JSON.stringify(health));
           console.log('My Demon episode:', episode.id, '| streams:', result.streams.length, '| direct candidates:', playableCandidates.length);
           console.log('Candidates:', JSON.stringify(playableCandidates.map(s => ({name:s.name, title:s.title, host:new URL(s.url).hostname, path:new URL(s.url).pathname}))));
