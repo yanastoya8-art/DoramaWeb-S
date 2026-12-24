@@ -190,9 +190,11 @@ async function resolveStreamwish(embedUrl: string): Promise<{ url: string; embed
   let parsed: URL;
   try { parsed = new URL(normalized); } catch { return null; }
   const isLulu = /(^|\.)(?:lulustream\.com|luluvid\.com|luluvdo\.com|luluvido\.com|lulu\.st|luplaylu\.com)$/i.test(parsed.hostname);
-  const hosts = isLulu
-    ? ["luplaylu.com", "lulustream.com", "luluvid.com", "luluvdo.com", "luluvido.com", "lulu.st"]
-    : [parsed.hostname];
+  // Keep the original normalized Lulu host. The Worker already
+  // canonicalizes legacy Lulu aliases to luplaylu.com; probing every mirror
+  // here multiplies /dl + embed requests (up to 12 per candidate), triggering
+  // rate limits while all aliases commonly return the same short shell.
+  const hosts = [parsed.hostname];
   const embeds = [...new Set(hosts.map((host) => {
     const candidate = new URL(normalized);
     candidate.hostname = host;
