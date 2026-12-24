@@ -100,7 +100,7 @@ export async function metaRoute(
 /** Probe the actual relay before advertising a stream. HLS must return an #EXTM3U
  * playlist and MP4 must return a media response, not an HTML player shell.
  * The bounded Range request avoids downloading video bytes during validation. */
-/** /stream/{type}/{id}.json — validate actual media and omit unresolved providers. */
+/** /stream/{type}/{id}.json — expose only direct media relays, never embed pages. */
 export async function streamRoute(
   url: URL,
   env: Env
