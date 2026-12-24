@@ -170,7 +170,6 @@ export async function extractDood(
     // only when neither direct nor rendered HTML contains player bootstrap.
     const hasDoodSource = (value: string) =>
       /<(?:video|source)\b/i.test(value) || /\/pass_md5\//i.test(value);
-      /<(?:video|source)\\b/i.test(value) || /\\/pass_md5\\//i.test(value);
     if (!hasDoodSource(html) && env) {
       try {
         const rendered = await renderPageDiagnostic(embedUrl, env, {
