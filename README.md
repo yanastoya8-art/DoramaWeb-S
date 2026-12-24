@@ -1,5 +1,7 @@
 # stremio-doramas — Addon de Doramas para Stremio
 
+https://stremio-doramas.yana-stoya8.workers.dev/?utm_source=chatgpt.com
+
 Addon de Stremio para ver **doramas en español** (sub español/latino), corriendo como Cloudflare Worker. Agrega catálogos, metadatos y streams de varios sitios de doramas.
 
 > Basado en el addon original de anime
