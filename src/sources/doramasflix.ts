@@ -304,6 +304,7 @@ class DoramasflixSource extends SourceBase {
         prefix: "dflix",
         denoBase,
         add,
+        providerMetadata: item.lang ? JSON.stringify({ audioLanguage: item.lang }) : "",
         env,
       });
     }
