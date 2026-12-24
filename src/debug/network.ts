@@ -1,6 +1,6 @@
 import { Env } from "../lib/types";
 import { json, MOBILE_UA, netFetch } from "../lib/http";
-import { isCfChallenge, renderPage } from "../lib/render";
+import { isCfChallenge, renderPageDiagnostic } from "../lib/render";
 import { findMediaUrl } from "../lib/extractors";
 
 // ---------------------------------------------------------------------------
@@ -24,16 +24,18 @@ export async function debugRender(
       | "networkidle2"
       | null) || undefined;
   const selector = url.searchParams.get("selector") || undefined;
-  const html = await renderPage(testUrl, env, {
+  const rendered = await renderPageDiagnostic(testUrl, env, {
     referer: url.searchParams.get("ref") || "https://doramasflix.in/",
     wait,
     waitForSelector: selector,
     timeoutMs: selector ? 28000 : undefined,
   });
+  const html = rendered.html;
   if (html == null)
     return json({
-      error:
-        "render returned null — CF_ACCOUNT_ID/CF_API_TOKEN unset or render failed",
+      error: rendered.error || "render returned null",
+      httpStatus: rendered.status,
+      apiBody: rendered.bodySnippet,
       ms: Date.now() - t0,
     });
   return json({
