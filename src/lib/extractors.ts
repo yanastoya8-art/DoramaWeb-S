@@ -327,24 +327,45 @@ function mediaFromSourcesArray(source: string): { url: string; isHls: boolean; q
   return selected ? { url: selected, isHls: /\.m3u8(?:$|[?#])/i.test(selected), ...streamMediaInfo(selected, block) } : null;
 }
 
-export function streamMediaInfo(url: string, context = ""): { quality: string; audioLanguage: string } {
-  const qualityField = context.match(/["']?(?:quality|resolution|videoQuality|video_quality|maxHeight|height)["']?\s*[:=]\s*["']?(2160|1440|1080|720|576|480|360)(?:p)?\b/i);
-  const urlQuality = url.match(/(?:^|[^0-9])(2160|1440|1080|720|576|480|360)p(?:[^0-9]|$)/i);
-  const rawQ = qualityField?.[1] || urlQuality?.[1] || "";
-  const quality = rawQ ? rawQ + "p" : "";
-  // Generic language/lang fields are intentionally ignored because they may be subtitles.
-  const metadataText = url + " " + context;
-  const audioField = metadataText.match(/["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language)["']?\s*[:=]\s*["']?([a-zA-ZÀ-ÿ-]{2,24})/i)
-    || metadataText.match(/(?:audio|dub(?:bed)?)\s*[:=]\s*["']?(spanish|español|castellano|latino|english|japanese|korean|chinese|portuguese|french|german|italian)\b/i);
-  const rawA = audioField?.[1]?.toLowerCase() || "";
-  const audioLanguage = ({
-    español: "Spanish", spanish: "Spanish", castellano: "Spanish", latino: "Spanish (Latino)",
-    english: "English", japanese: "Japanese", korean: "Korean", chinese: "Chinese",
-    portuguese: "Portuguese", french: "French", german: "German", italian: "Italian",
-    es: "Spanish", en: "English", ja: "Japanese", ko: "Korean", zh: "Chinese",
-    pt: "Portuguese", fr: "French", de: "German", it: "Italian"
-  } as Record<string, string>)[rawA] || "";
-  return { quality, audioLanguage };
+function normalizeQuality(value: unknown): string {
+  const raw = String(value ?? "").trim().toLowerCase().replace(/[_-]+/g, " ");
+  const numeric = raw.match(/(?:^|\\D)(2160|1440|1080|720|576|480|360)p?(?:\\D|$)/)?.[1];
+  if (numeric) return numeric + "p";
+  if (/\\b(?:4k|uhd)\\b/.test(raw)) return "2160p";
+  if (/\\b(?:full hd|fhd)\\b/.test(raw)) return "1080p";
+  if (/\\bhd\\b/.test(raw)) return "720p";
+  if (/\\bsd\\b/.test(raw)) return "480p";
+  return "";
+}
+
+function normalizeAudioLanguage(value: unknown): string {
+  const raw = String(value ?? "").trim().toLowerCase().replace(/_/g, "-");
+  const map: Record<string, string> = {
+    es: "Spanish", spa: "Spanish", "es-es": "Spanish", "es-419": "Spanish",
+    español: "Spanish", castellano: "Spanish", spanish: "Spanish",
+    latino: "Spanish (Latino)", "spanish latino": "Spanish (Latino)", "español latino": "Spanish (Latino)",
+    en: "English", eng: "English", english: "English",
+    ja: "Japanese", jpn: "Japanese", japanese: "Japanese",
+    ko: "Korean", kor: "Korean", korean: "Korean",
+    zh: "Chinese", zho: "Chinese", chinese: "Chinese",
+    pt: "Portuguese", por: "Portuguese", portuguese: "Portuguese",
+    fr: "French", fra: "French", french: "French",
+    de: "German", deu: "German", german: "German",
+    it: "Italian", ita: "Italian", italian: "Italian",
+    ru: "Russian", rus: "Russian", russian: "Russian",
+  };
+  return map[raw] || map[raw.split("-")[0]] || "";
+}
+
+/** Read only explicit provider fields. URL paths are not reliable evidence
+ * for quality, and generic language fields can describe subtitle tracks. */
+export function streamMediaInfo(_url: string, context = ""): { quality: string; audioLanguage: string } {
+  const qualityField = context.match(/["']?(?:quality|resolution|videoQuality|video_quality|maxHeight|height)["']?\\s*[:=]\\s*["']?([^"',}\\]]{1,32})/i)?.[1];
+  const quality = normalizeQuality(qualityField);
+  const audioField = context.match(/["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio)["']?\\s*[:=]\\s*(?:["']([^"']+)["']|\\[([^\\]]+)\\])/i);
+  const audioRaw = audioField?.[1] || audioField?.[2] || "";
+  const audioValues = audioRaw.split(/[,|]/).map((v) => normalizeAudioLanguage(v.replace(/["']/g, "").trim())).filter(Boolean);
+  return { quality, audioLanguage: [...new Set(audioValues)].join(" / ") };
 }
 
 /** Parse actual HLS master-playlist metadata. These values describe the
@@ -451,7 +472,7 @@ export function findMediaUrl(html: string): { url: string; isHls: boolean; quali
     source.match(/<(?:video|source)\b[^>]*src="([^"]+)"/i)?.[1] ||
     source.match(/<meta\b[^>]*(?:property|name)="og:video(?::url)?"[^>]*content="([^"]+)"/i)?.[1];
   if (taggedMedia && !isDecoyUrl(taggedMedia)) {
-    return { url: taggedMedia, isHls: /\.m3u8(?:$|\?)/i.test(taggedMedia), ...streamMediaInfo(taggedMedia, source) };
+    return { url: taggedMedia, isHls: /\.m3u8(?:$|\?)/i.test(taggedMedia), ...streamMediaInfo(taggedMedia) };
   }
   // Uqload uses JWPlayer sources as either string arrays or objects.
   const sourceArray = mediaFromSourcesArray(source);
@@ -460,17 +481,17 @@ export function findMediaUrl(html: string): { url: string; isHls: boolean; quali
     source,
     /https?:\/\/[^"'\s\\<>]+\.m3u8[^"'\s\\<>]*/
   );
-  if (m3u8) return { url: m3u8, isHls: true, ...streamMediaInfo(m3u8, source) };
+  if (m3u8) return { url: m3u8, isHls: true, ...streamMediaInfo(m3u8) };
   const mf = firstRealMatch(
     source,
     /https:\/\/download\d+\.mediafire\.com[^"'\s\\<>]+/
   );
-  if (mf) return { url: mf, isHls: false, ...streamMediaInfo(mf, source) };
+  if (mf) return { url: mf, isHls: false, ...streamMediaInfo(mf) };
   const mp4 = firstRealMatch(
     source,
     /https?:\/\/[^"'\s\\<>]+\.mp4[^"'\s\\<>]*/
   );
-  if (mp4) return { url: mp4, isHls: false, ...streamMediaInfo(mp4, source) };
+  if (mp4) return { url: mp4, isHls: false, ...streamMediaInfo(mp4) };
   return null;
 }
 
@@ -528,12 +549,14 @@ export async function addEmbedStreams(args: {
   add: (s: any) => void;
   /** Fallback del host en el título external (tudorama usa item.name). */
   hostFallback?: string;
+  /** Explicit metadata supplied by the source API for this exact stream. */
+  providerMetadata?: string;
   /** Env opcional: lo usa la ramas que pueden pasar por Browser Rendering. */
   env?: Env;
 }): Promise<boolean> {
   const { embed, epSlug, label, prefix, denoBase, add, env } =
     args;
-  const infoFromEmbed = streamMediaInfo(embed);
+  const infoFromEmbed = streamMediaInfo(embed, args.providerMetadata || "");
   const infoLabel = (quality = infoFromEmbed.quality, audioLanguage = infoFromEmbed.audioLanguage) => {
     const parts = [quality, audioLanguage ? "Audio: " + audioLanguage : ""].filter(Boolean);
     return parts.length ? " [" + parts.join(" · ") + "]" : "";
@@ -545,7 +568,7 @@ export async function addEmbedStreams(args: {
   // Providers confirmed unplayable in live Stremio tests are deliberately
   // suppressed. Do not expose their browser-only embed pages as stream URLs.
   // This is a provider-level denylist, independent of the catalog source.
-  if (/morencius|lulustream|luluvdo|luluvido|luluvid|lulu\\.st|streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|loklok/i.test(embed)) {
+  if (/uqload|morencius|lulustream|luluvdo|luluvido|luluvid|lulu\\.st|streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|loklok/i.test(embed)) {
     console.log("[streams] disabled unplayable provider: " + hostFromEmbed(embed));
     return true;
   }
