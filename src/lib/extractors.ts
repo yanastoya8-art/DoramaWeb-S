@@ -373,8 +373,8 @@ export function streamMediaInfo(_url: string, context = ""): { quality: string; 
   const hasSubtitleContext = /subtitle|subtitles|caption|captions/i.test(context);
   const audioValues: string[] = [];
   const patterns = [
-    /(?<![A-Za-z])["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio_track|audioTrack|audio)["']?\\s*[:=]\\s*(?:["']([^"']+)["']|\\[([^\\]]+)\\])/gi,
-    ...(!hasSubtitleContext ? [/(?<![A-Za-z])["']?(?:lang|language)["']?\\s*[:=]\\s*(?:["']([^"']+)["']|\\[([^\\]]+)\\])/gi] : []),
+    /(?<![A-Za-z])["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio_track|audioTrack|audio)["']?\s*[:=]\s*(?:["']([^"']+)["']|\[([^\]]+)\])/gi,
+    ...(!hasSubtitleContext ? [/(?<![A-Za-z])["']?(?:lang|language)["']?\s*[:=]\s*(?:["']([^"']+)["']|\[([^\]]+)\])/gi] : []),
   ];
   for (const pattern of patterns) {
     for (const match of context.matchAll(pattern)) {
