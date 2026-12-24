@@ -346,6 +346,7 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
     return new Response("Embed host not allowed", { status: 403 });
   }
   let media: { url: string; isHls: boolean } | null = null;
+  let resolutionDiagnostics = "";
   const suppliedMedia = url.searchParams.get("media");
   if (suppliedMedia && validPublicMediaUrl(suppliedMedia)) {
     media = { url: suppliedMedia, isHls: true };
@@ -363,10 +364,13 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
   // stale URL from an unrelated player script and then return an unusable 502.
   if (streamwishHost) {
     const diagnostics: string[] = [];
-    const master = await extractStreamwish(embed, env, (message) => diagnostics.push(message));
+    const master = await extractStreamwish(embed, env, (message) => {
+      diagnostics.push(message.replace(/https?:\/\/[^\s]+/g, "[upstream-url]"));
+    });
     if (master && validPublicMediaUrl(master)) media = { url: master, isHls: true };
-    if (!media && diagnostics.length) {
-      console.error("[proxy:streamwish] resolution diagnostics", parsed.hostname, diagnostics.join(" | "));
+    resolutionDiagnostics = diagnostics.join(" | ");
+    if (!media && resolutionDiagnostics) {
+      console.error("[proxy:streamwish] resolution diagnostics", parsed.hostname, resolutionDiagnostics);
     }
   }
   if (!media && !streamwishHost) {
@@ -378,7 +382,10 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
       media = findMediaUrl(html);
     } catch { /* no generic media URL found */ }
   }
-  if (!media) return new Response("Could not resolve a direct media URL from this embed", { status: 502 });
+  if (!media) {
+    const suffix = streamwishHost && resolutionDiagnostics ? ": " + resolutionDiagnostics : "";
+    return new Response("Could not resolve a direct media URL from this embed" + suffix, { status: 502 });
+  }
   const resolvedFormat = media.isHls || isPlaylistUrl(media.url) ? "hls" : "mp4";
   const requestedFormat = url.searchParams.get("format");
   // Generic Stremio streams carry an explicit filename/format hint. Refuse
