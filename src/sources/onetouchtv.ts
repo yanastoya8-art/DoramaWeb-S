@@ -4,6 +4,7 @@ import { denoBaseFromEnv } from "../lib/hosts";
 import { makeStreamDeduper } from "../lib/streams";
 import { SourceBase, SourceCard, SourceEpisode } from "./base";
 import { genreLabelForMeta } from "../genres";
+import { inspectHlsMetadata } from "../lib/extractors";
 import { resolveEpisodeSlug as slugResolve, searchVariants } from "../lib/slugmap";
 
 const BASE_API = "https://api3.devcorp.me";
@@ -611,11 +612,14 @@ export class OneTouchSource extends SourceBase {
         const playlistUrl = new URL("/proxy/m3u8", workerBase);
         playlistUrl.searchParams.set("url", url);
         playlistUrl.searchParams.set("ref", SITE_URL);
+        const playlistInfo = await inspectHlsMetadata(url, SITE_URL);
+        const detectedQuality = quality || (playlistInfo.quality ? ` [${playlistInfo.quality}]` : "");
+        const detectedAudio = audio || (playlistInfo.audioLanguage ? ` [Audio: ${playlistInfo.audioLanguage}]` : "");
         const playableUrl = playlistUrl.toString();
         add({
           url: playableUrl,
           name: `OneTouch (${serverName})`,
-          title: `▶ OneTouch — ${serverName}${quality}${audio}`,
+          title: `▶ OneTouch — ${serverName}${detectedQuality}${detectedAudio}`,
           behaviorHints: {
             notWebReady: false,
             filename: `${identifier}-${playId}.m3u8`,
