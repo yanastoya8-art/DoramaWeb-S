@@ -155,7 +155,7 @@ async function handleFetch(target: string): Promise<Response> {
 // premilkyway.com is StreamWish's HLS CDN. Its playlist/segment tokens
 // are IP-bound, so they must be fetched from this same Deno IP that resolved the embed.
 function hlsHostAllowed(host: string): boolean {
-  return /(^|\.)(savefiles\.com|streamhls\.to|premilkyway\.com|devcorp\.me)$/i.test(host) ||
+  return /(^|\.)(savefiles\.com|streamhls\.to|premilkyway\.com|devcorp\.me|acek-cdn\.com)$/i.test(host) ||
     // CDN de la familia filelions (lulu): cdn-tnmr.org / .1x / .1y — TLDs raros que rotan.
     /cdn-tnmr/i.test(host) ||
     // CDN de la familia byse (el edge rota: edge*-sprintcdn.<dominio>.com)
