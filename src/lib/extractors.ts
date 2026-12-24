@@ -198,11 +198,12 @@ export async function extractStreamwish(embedUrl: string): Promise<string | null
     const parsedEmbed = new URL(embed);
     const origin = parsedEmbed.origin;
     let html = "";
-    for (const headers of [
+    const headerVariants: Record<string, string>[] = [
       { "User-Agent": CHROME_UA, Referer: embed, Origin: origin, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
       { "User-Agent": CHROME_UA, Referer: origin + "/", Origin: origin, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
       { "User-Agent": MOBILE_UA, Referer: embed, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
-    ]) {
+    ];
+    for (const headers of headerVariants) {
       try {
         const response = await netFetch("direct", embed, {
           headers, redirect: "follow", signal: AbortSignal.timeout(12000),
