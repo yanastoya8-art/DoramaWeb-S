@@ -211,7 +211,7 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
       if (acquired && acquired.length > html.length) html = acquired;
       diagnostic("fetchHtml returned candidate HTML (" + acquired.length + " bytes)");
     } catch (error) {
-      diagnostic("fetchHtml failed: " + String(error).slice(0, 140));
+      diagnostic("fetchHtml failed: " + String(error).slice(0, 360));
     }
 
     const headerVariants: Record<string, string>[] = [
