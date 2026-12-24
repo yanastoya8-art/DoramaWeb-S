@@ -839,25 +839,13 @@ export async function addEmbedStreams(args: {
     return false;
   }
 
-  // Lulu is IP-sensitive: resolve and serve its HLS playlist and every
-  // child request through Deno's stable egress, keeping the original embed
-  // URL as Referer. Also publish the Worker resolver as a fallback.
+  // Lulu's HLS resolver and every child request must use the same Worker
+  // egress so the signed CDN token and AES key remain valid. The old Deno
+  // endpoint still serves the embed shell (not an HLS playlist), so do not
+  // expose it as a playable stream until that deployment is independently
+  // verified. Keep the original embed as Referer on playlist, key and segments.
   if (/lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(embed)) {
     const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
-    if (denoBase) {
-      const denoUrl = new URL("/streamwish", denoBase);
-      denoUrl.searchParams.set("url", embed);
-      add({
-        url: denoUrl.toString(),
-        name: label + " HLS",
-        title: "▶ lulu — " + label + " [Deno]",
-        behaviorHints: {
-          notWebReady: false,
-          filename: epSlug + ".m3u8",
-          bingeGroup: prefix + "-lulu-deno",
-        },
-      });
-    }
     if (workerBase) {
       const workerUrl = new URL("/proxy/streamwish", workerBase);
       workerUrl.searchParams.set("url", embed);
@@ -865,7 +853,7 @@ export async function addEmbedStreams(args: {
       add({
         url: workerUrl.toString(),
         name: label + " HLS",
-        title: "▶ lulu — " + label + " [Worker fallback]",
+        title: "▶ lulu — " + label,
         behaviorHints: {
           notWebReady: false,
           filename: epSlug + ".m3u8",
