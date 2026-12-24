@@ -200,18 +200,57 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
     const origin = parsedEmbed.origin;
     let html = "";
 
-    // First use the configured fetch relay and real browser binding. Lulu
-    // frequently serves an anti-bot shell to ordinary fetch requests.
-    try {
-      const acquired = await fetchHtml(embed, env, {
-        allowShort: true,
-        requireMatch: (page) =>
-          /cdn-tnmr|premilkyway|acek-cdn|\.m3u8|jwplayer|player\s*[:=]|sources?\s*[:=]|eval\s*\(/i.test(page),
-      });
-      if (acquired && acquired.length > html.length) html = acquired;
-      diagnostic("fetchHtml returned candidate HTML (" + acquired.length + " bytes)");
-    } catch (error) {
-      diagnostic("fetchHtml failed: " + String(error).slice(0, 360));
+    // Lulu's public player also exposes its packed player configuration through
+    // the legacy /dl form endpoint. This avoids loading the challenged embed
+    // document (which can return 530 or reset connections from server egress).
+    // The endpoint is same-origin and the file code comes only from the embed path.
+    const fileCode = parsedEmbed.pathname.match(/^\/(?:e|d|f|v)\/([a-z0-9-]+)/i)?.[1];
+    if (fileCode) {
+      try {
+        const form = new URLSearchParams({ op: "embed", file_code: fileCode, auto: "1" });
+        const response = await netFetch("direct", origin + "/dl", {
+          method: "POST",
+          headers: {
+            "User-Agent": CHROME_UA,
+            Referer: embed,
+            Origin: origin,
+            Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: form.toString(),
+          redirect: "follow",
+          signal: AbortSignal.timeout(12000),
+        });
+        if (response.ok) {
+          const body = await response.text();
+          if (/eval\s*\(|sources?\s*[:=]|file\s*[:=]|\.m3u8/i.test(body)) {
+            html = body;
+            diagnostic("Lulu /dl endpoint returned player configuration (" + body.length + " bytes)");
+          } else {
+            diagnostic("Lulu /dl endpoint HTTP " + response.status + " without player configuration (" + body.length + " bytes)");
+          }
+        } else {
+          diagnostic("Lulu /dl endpoint HTTP " + response.status);
+        }
+      } catch (error) {
+        diagnostic("Lulu /dl endpoint failed: " + String(error).slice(0, 220));
+      }
+    }
+
+    // Fall back to the embed document only when the independent /dl endpoint
+    // did not return player configuration.
+    if (!html) {
+      try {
+        const acquired = await fetchHtml(embed, env, {
+          allowShort: true,
+          requireMatch: (page) =>
+            /cdn-tnmr|tnmr\.org|premilkyway|acek-cdn|\.m3u8|jwplayer|player\s*[:=]|sources?\s*[:=]|eval\s*\(/i.test(page),
+        });
+        if (acquired && acquired.length > html.length) html = acquired;
+        diagnostic("fetchHtml returned candidate HTML (" + acquired.length + " bytes)");
+      } catch (error) {
+        diagnostic("fetchHtml failed: " + String(error).slice(0, 360));
+      }
     }
 
     const headerVariants: Record<string, string>[] = [
@@ -219,7 +258,7 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
       { "User-Agent": CHROME_UA, Referer: origin + "/", Origin: origin, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
       { "User-Agent": MOBILE_UA, Referer: embed, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
     ];
-    for (const headers of headerVariants) {
+    if (!html) for (const headers of headerVariants) {
       try {
         const response = await netFetch("direct", embed, {
           headers,
@@ -272,7 +311,7 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
         const media = new URL(candidate);
         const host = media.hostname.toLowerCase();
         const allowed =
-          /(^|\.)(premilkyway\.com|acek-cdn\.com|devcorp\.me)$/i.test(host) ||
+          /(^|\.)(premilkyway\.com|acek-cdn\.com|devcorp\.me|tnmr\.org)$/i.test(host) ||
           /cdn-tnmr/i.test(host);
         if (media.protocol !== "https:" || !allowed) return;
         if (/\.m3u8(?:$|[?#])/i.test(media.href) || /cdn-tnmr/i.test(host)) {
