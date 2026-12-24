@@ -198,21 +198,27 @@ export async function extractMixdrop(embedUrl: string): Promise<string | null> {
  * Cache only explicit dead/alive results so stream lists omit dead uploads
  * without invoking Browser Rendering or repeating failed player requests. */
 async function isLuluUploadUnavailable(embedUrl: string, env?: Env): Promise<boolean> {
-  if (!env?.STREAM_CACHE) return false;
+  if (!env?.STREAM_CACHE) {
+    console.log("[streams] Lulu availability preflight has no STREAM_CACHE binding");
+    return false;
+  }
   try {
     const embed = normalizeLuluEmbedUrl(embedUrl).replace(/\/(?:f|d|v)\/([a-z0-9-]+)/i, "/e/$1");
     const parsed = new URL(embed);
     const fileCode = parsed.pathname.match(/^\/(?:e|d|f|v)\/([a-z0-9-]+)/i)?.[1];
     if (!fileCode) return false;
-    const cacheKey = "lulu-health:v2:" + fileCode;
+    const cacheKey = "lulu-health:v3:" + fileCode;
     const cached = await env.STREAM_CACHE.get(cacheKey);
-    if (cached === "dead") return true;
+    if (cached === "dead") {
+      console.log("[streams] skipped cached expired Lulu upload " + fileCode);
+      return true;
+    }
     if (cached === "ok") return false;
 
-    const expiredMessage = /file is no longer available|file (?:has been )?(?:deleted|removed)|file not found/i;
-    const hasPlayerConfig = /eval\s*\(|sources?\s*[:=]|file\s*[:=]|\.m3u8/i;
+    const deadFileMessage = /file\s+is\s+no\s+longer\s+available|no\s+longer\s+available|file\s+(?:has\s+been\s+)?(?:deleted|removed)|file\s+not\s+found/i;
+    const playerConfig = /eval\s*\(|sources?\s*[:=]|file\s*[:=]|\.m3u8/i;
     const check = async (origin: string, referer: string): Promise<"dead" | "ok" | "unknown"> => {
-      const response = await netFetch("lulu-availability", origin + "/dl", {
+      const response = await netFetch("direct", origin + "/dl", {
         method: "POST",
         headers: {
           "User-Agent": CHROME_UA,
@@ -224,11 +230,16 @@ async function isLuluUploadUnavailable(embedUrl: string, env?: Env): Promise<boo
         },
         body: new URLSearchParams({ op: "embed", file_code: fileCode, auto: "1" }).toString(),
         redirect: "follow",
-        signal: AbortSignal.timeout(3500),
+        signal: AbortSignal.timeout(6000),
       });
-      const body = response.ok ? await response.text() : "";
-      if (expiredMessage.test(body)) return "dead";
-      if (response.ok && hasPlayerConfig.test(body)) return "ok";
+      const body = await response.text();
+      const normalizedBody = body.replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/\s+/g, " ").trim();
+      if (deadFileMessage.test(normalizedBody)) {
+        console.log("[streams] Lulu upload explicitly unavailable " + fileCode + " via " + new URL(origin).hostname);
+        return "dead";
+      }
+      if (response.ok && playerConfig.test(body)) return "ok";
+      console.log("[streams] Lulu availability inconclusive " + fileCode + " HTTP " + response.status + " body=" + normalizedBody.slice(0, 100));
       return "unknown";
     };
 
@@ -240,7 +251,6 @@ async function isLuluUploadUnavailable(embedUrl: string, env?: Env): Promise<boo
     }
     if (status === "dead") {
       await env.STREAM_CACHE.put(cacheKey, "dead", { expirationTtl: 6 * 60 * 60 });
-      console.log("[streams] skipped expired Lulu upload " + fileCode);
       return true;
     }
     if (status === "ok") {
