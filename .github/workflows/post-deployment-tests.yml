@@ -46,7 +46,7 @@ jobs:
           // Lulu IDs are old/expired, so use a currently published 2026 Yandi
           // episode to verify the relay against a live Lulu upload.
           const probeEpisodeId = 'yandi:ep:purple-dahlia-1x1';
-          const streamCacheKey = 'stream:v45:series:' + probeEpisodeId;
+          const streamCacheKey = 'stream:v45:' + probeEpisodeId;
           const cleared = await get('/cache-clear?key=' + encodeURIComponent(streamCacheKey));
           console.log('Stream cache invalidated:', JSON.stringify(cleared));
           const result = await get('/stream/series/' + encodeURIComponent(probeEpisodeId) + '.json');
@@ -56,8 +56,9 @@ jobs:
           // Also verify a second live Lulu alias (luluvido.com) from a current
           // Spanish-labeled upload, not just the lulustream.com mirror.
           const secondProbeId = 'yandi:ep:the-remarried-empress-1x1';
-          const secondCacheKey = 'stream:v45:series:' + secondProbeId;
-          await get('/cache-clear?key=' + encodeURIComponent(secondCacheKey));
+          const secondCacheKey = 'stream:v45:' + secondProbeId;
+          const secondCleared = await get('/cache-clear?key=' + encodeURIComponent(secondCacheKey));
+          console.log('Second Lulu stream cache invalidated:', JSON.stringify(secondCleared));
           const secondResult = await get('/stream/series/' + encodeURIComponent(secondProbeId) + '.json');
           const secondLulu = secondResult.streams?.find(s =>
             /lulu/i.test(s.title || '') && /ijklbqafo5c5/i.test(new URL(s.url).searchParams.get('url') || '')
