@@ -6,9 +6,36 @@ import {
   parseHlsMetadata,
   findMediaUrl,
   isDecoyUrl,
+  addEmbedStreams,
 } from "../../src/lib/extractors";
 
 describe("extractors puros", () => {
+  it("routes every Lulu alias including luplaylu.com through the Worker HLS relay", async () => {
+    for (const embed of [
+      "https://lulustream.com/e/abc123",
+      "https://luluvdo.com/e/abc123",
+      "https://luluvido.com/e/abc123",
+      "https://luluvid.com/e/abc123",
+      "https://lulu.st/e/abc123",
+      "https://luplaylu.com/e/abc123",
+    ]) {
+      const streams: any[] = [];
+      const handled = await addEmbedStreams({
+        embed,
+        epSlug: "sample-1x1",
+        label: "Test provider",
+        prefix: "test",
+        denoBase: "",
+        add: (stream) => streams.push(stream),
+      });
+      expect(handled, embed).toBe(true);
+      expect(streams).toHaveLength(1);
+      expect(streams[0].url).toContain("/proxy/streamwish?");
+      expect(streams[0].url).toContain(encodeURIComponent(embed));
+      expect(streams[0].title).toContain("lulu");
+    }
+  });
+
   it("isDecoyUrl detecta URLs de ejemplo y no marca CDNs reales", () => {
     for (const u of [
       "https://big-buck-bunny.tk/video.mp4",
