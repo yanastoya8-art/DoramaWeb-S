@@ -123,7 +123,10 @@ export async function streamRoute(
       (st: { url?: string }) =>
         typeof st.url === "string" &&
         (st.url.startsWith("https://") || st.url.startsWith("http://")) &&
-        !isDecoyUrl(st.url)
+        !isDecoyUrl(st.url) &&
+        // A provider embed/player document is not a media relay. Keep extension-
+        // agnostic proxy URLs, but never expose HTML player pages to Stremio.
+        !new URL(st.url).pathname.toLowerCase().endsWith(".html")
     );
     // Strip provider-supplied quality/audio-language decorations from
     // both visible Stremio fields. Keep the actual provider/source names.
