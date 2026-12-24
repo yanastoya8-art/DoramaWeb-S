@@ -129,13 +129,13 @@ class DoramaExpressSource extends SourceBase {
     env?: Env
   ): Promise<string[]> {
     const found = new Set(extractDoramaExpressEmbeds(html));
-    const missingVisibleTabs =
-      ![...found].some((url) => /abyss/i.test(url)) ||
-      ![...found].some((url) => /dood|do7go|playmogo/i.test(url));
+    const hasLazyProviderTabs =
+      [...found].some((url) => /abyss|dood|do7go|playmogo/i.test(url)) ||
+      /data-name=['"](?:Abyss|Doodstream)['"]/i.test(html);
     // DoramaExpress fills some server URLs after its player-tab JavaScript
     // runs. The static HTML has the labels but no data-url; render only those
     // pages so we don't spend browser-rendering quota on ordinary episodes.
-    if (missingVisibleTabs && env) {
+    if (hasLazyProviderTabs && env) {
       try {
         const rendered = await renderPageDiagnostic(this.buildPageUrl(slug), env, {
           wait: "load",
