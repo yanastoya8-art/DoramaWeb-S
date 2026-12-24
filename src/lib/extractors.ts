@@ -999,6 +999,24 @@ export async function addEmbedStreams(args: {
   // Unsupported or unresolved providers are omitted from Stremio's player list.
   const ext = () => {};
 
+  // Production fan-out is intentionally restricted to the three requested
+  // providers. KissKH direct API media is handled by KisskhSource itself;
+  // this shared embed resolver may only process OK.ru and Pixeldrain links.
+  // This guard runs before any provider fetch/render/probe, so disabled
+  // providers are never scraped or searched as a side effect of stream lookup.
+  if (prefix === "kisskh" || prefix === "dexpress") {
+    let host = "";
+    try { host = new URL(embed).hostname.toLowerCase(); } catch { return true; }
+    const allowed =
+      host === "ok.ru" || host.endsWith(".ok.ru") ||
+      host === "odnoklassniki.ru" || host.endsWith(".odnoklassniki.ru") ||
+      host === "pixeldrain.com" || host.endsWith(".pixeldrain.com");
+    if (!allowed) {
+      console.log("[streams] skipped disabled provider before extraction: " + host);
+      return true;
+    }
+  }
+
   // Providers confirmed unplayable in live Stremio tests are deliberately
   // suppressed. Do not expose their browser-only embed pages as stream URLs.
   // This is a provider-level denylist, independent of the catalog source.
