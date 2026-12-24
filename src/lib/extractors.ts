@@ -174,7 +174,7 @@ export async function extractDood(
       try {
         const rendered = await renderPageDiagnostic(embedUrl, env, {
           wait: "load",
-          waitForSelector: "video.vjs-tech[src]",
+          waitForSelector: "video[src], video source[src], iframe[src]",
           timeoutMs: 18000,
         });
         if (rendered.html) html = rendered.html;
@@ -215,21 +215,23 @@ export async function extractDood(
     // Browser Rendering can execute the Dood player and expose its final
     // signed MP4 directly on the video element, without leaving /pass_md5
     // in the rendered DOM. Prefer that live URL when present.
-    const renderedVideo = html.match(/<(?:video|source)\b[^>]*\bsrc=[\"']([^\"']+)[\"']/i)?.[1];
-    if (renderedVideo) {
+    const renderedVideo = html.match(/<(?:video|source)\b[^>]*\bsrc=["']([^"']+)["']/i)?.[1];
+    // Browser Rendering can capture the signed MP4 request even when the
+    // player keeps its source only in JavaScript/currentSrc, not a DOM attr.
+    const renderedCandidates = [
+      renderedVideo || "",
+      ...(html.match(/https?:\/\/[^\s"'<>\\]+/gi) || []),
+    ];
+    for (const candidate of renderedCandidates) {
       try {
-        const media = new URL(renderedVideo.replace(/&amp;/gi, "&"));
+        const media = new URL(candidate.replace(/&amp;/gi, "&").replace(/\\u0026/gi, "&"));
         if (
           media.protocol === "https:" &&
           /(^|\.)cloudatacdn\.com$/i.test(media.hostname) &&
           media.searchParams.has("token") &&
           media.searchParams.has("expiry")
-        ) {
-          return media.toString();
-        }
-      } catch {
-        // Fall through to the pass_md5 resolver for malformed player output.
-      }
+        ) return media.toString();
+      } catch { /* ignore non-media URLs and continue */ }
     }
     const m = html?.match(/\/pass_md5\/[A-Za-z0-9-]+\/[a-zA-Z0-9]+/);
     const code = m?.[0].split("/").pop() || "";
