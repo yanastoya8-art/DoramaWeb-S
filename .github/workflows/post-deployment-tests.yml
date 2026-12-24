@@ -46,6 +46,9 @@ jobs:
           // Lulu IDs are old/expired, so use a currently published 2026 Yandi
           // episode to verify the relay against a live Lulu upload.
           const probeEpisodeId = 'yandi:ep:purple-dahlia-1x1';
+          const streamCacheKey = 'stream:v45:series:' + probeEpisodeId;
+          const cleared = await get('/cache-clear?key=' + encodeURIComponent(streamCacheKey));
+          console.log('Stream cache invalidated:', JSON.stringify(cleared));
           const result = await get('/stream/series/' + encodeURIComponent(probeEpisodeId) + '.json');
           if (!Array.isArray(result.streams)) throw new Error('Live Lulu probe stream endpoint has no streams array');
 
@@ -54,6 +57,9 @@ jobs:
           console.log('My Demon metadata:', episode.id, '| episodes:', detail.meta.videos.length);
           console.log('Live Lulu probe episode:', probeEpisodeId, '| streams:', result.streams.length, '| direct candidates:', playableCandidates.length);
           console.log('Candidates:', JSON.stringify(playableCandidates.map(s => ({name:s.name, title:s.title, host:new URL(s.url).hostname, path:new URL(s.url).pathname, embed:new URL(s.url).searchParams.get('url')}))));
+          if (playableCandidates.some(s => /lulu/i.test(s.title || '') && /\[Deno\]/i.test(s.title || ''))) {
+            throw new Error('Stale Deno Lulu shell candidate is still being advertised');
+          }
           if (!playableCandidates.length) throw new Error('No direct media candidates returned for live Lulu probe episode');
 
           let playable = 0;
@@ -125,7 +131,7 @@ jobs:
                   throw new Error('HLS media playlist has no timed media entries');
                 }
                 const mediaLines = mediaBody.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-                const segmentUris = mediaLines.filter(line => !line.startsWith('#')).slice(0, 3);
+                const segmentUris = mediaLines.filter(line => !line.startsWith('#')).slice(0, 5);
                 if (!segmentUris.length) throw new Error('HLS media playlist has no segment URI');
                 const mediaSequence = Number(mediaBody.match(/#EXT-X-MEDIA-SEQUENCE:(\d+)/)?.[1] ?? 0);
                 const keyLine = mediaBody.split(/\r?\n/).find(line => line.startsWith('#EXT-X-KEY:') && /METHOD=AES-128/i.test(line));
@@ -159,7 +165,7 @@ jobs:
                     headers: { ...headers, Range: 'bytes=0-8191' },
                     signal: AbortSignal.timeout(20000)
                   });
-                  const encryptedBytes = Buffer.from(await readPrefix(segmentResponse, 8192));
+                  const encryptedBytes = Buffer.from(await segmentResponse.arrayBuffer());
                   const segmentType = (segmentResponse.headers.get('content-type') ?? '').toLowerCase();
                   const textPrefix = new TextDecoder().decode(encryptedBytes.subarray(0, 160)).trimStart();
                   const looksLikeError = segmentType.includes('text/html') || segmentType.includes('application/json') || textPrefix.startsWith('<');
@@ -174,15 +180,18 @@ jobs:
                   const box = mediaBytes.length >= 8 ? String.fromCharCode(...mediaBytes.subarray(4, 8)) : '';
                   const fmp4 = ['moof', 'styp', 'ftyp', 'mdat'].includes(box);
                   const okStatus = segmentResponse.ok || segmentResponse.status === 206;
-                  const segmentOk = okStatus && mediaBytes.length >= 100 && !looksLikeError && (tsPacket || fmp4);
+                  const lastTsOffset = Math.floor(mediaBytes.length / 188 - 1) * 188;
+                  const fullTs = tsPacket && mediaBytes.length >= 188 * 5 &&
+                    mediaBytes[lastTsOffset] === 0x47 && mediaBytes.length % 188 === 0;
+                  const segmentOk = okStatus && mediaBytes.length >= 100000 && !looksLikeError && (fullTs || fmp4);
                   if (segmentOk) verifiedSegments++;
                   segmentDetails.push('#' + (index + 1) + ' HTTP ' + segmentResponse.status +
                     ' bytes=' + encryptedBytes.length + ' decrypted=' + mediaBytes.length +
-                    ' ts=' + tsPacket + ' box=' + box);
+                    ' ts=' + fullTs + ' box=' + box);
                   console.log('HLS segment', index + 1, segmentOk ? 'CONTINUES' : 'FAILED', segmentDetails[index]);
                 }
-                ok = verifiedSegments === segmentUris.length && verifiedSegments >= 2;
-                detail = 'verified consecutive media segments=' + verifiedSegments + '/' + segmentUris.length +
+                ok = verifiedSegments === segmentUris.length && verifiedSegments >= 5;
+                detail = 'verified full consecutive media segments=' + verifiedSegments + '/' + segmentUris.length +
                   (keyBytes ? ' AES-128 decrypted' : ' clear');
               } else if (initial.ok && (type.includes('video/mp4') || type.includes('application/octet-stream') || initial.status === 206)) {
                 const bytes = await readPrefix(initial, 8192);
