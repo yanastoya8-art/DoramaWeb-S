@@ -7,7 +7,6 @@ import {
   findMediaUrl,
   isDecoyUrl,
   addEmbedStreams,
-  extractDood,
 } from "../../src/lib/extractors";
 import { extractDoramaExpressEmbeds } from "../../src/sources/doramaexpress";
 
@@ -73,7 +72,6 @@ describe("extractors puros", () => {
   });
 
   it("resolves Abyss embeds into proxied HLS streams", async () => {
-    const originalFetch = globalThis.fetch;
     const html = '<html><script>player.setup({sources:[{file:"https://cdn.example/abyss/master.m3u8",type:"application/x-mpegURL"}]});</script>' + "x".repeat(600) + "</html>";
     vi.stubGlobal("fetch", vi.fn(async () => new Response(html, { status: 200 })));
     try {
