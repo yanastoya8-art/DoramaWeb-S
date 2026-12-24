@@ -691,8 +691,8 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
       // endpoint or with application/octet-stream. If a hinted playlist is
       // actually an anti-bot page, retry once with the desktop browser UA.
       if (!body.trimStart().replace(/^\uFEFF/, "").startsWith("#EXTM3U") && !usedFallback) {
-        logErr("hls", `non-HLS response to mobile UA; retrying with Chrome: ${u.hostname}`);
-        r = await fetch(rawUrl, { method, headers: tryHeaders(CHROME_UA), signal: AbortSignal.timeout(20000) });
+        logErr("hls", `non-HLS response; retrying with alternate UA: ${u.hostname}`);
+        r = await fetch(rawUrl, { method, headers: tryHeaders(fallbackUa), signal: AbortSignal.timeout(20000) });
         usedFallback = true;
         ct = r.headers.get("Content-Type") || "";
         if (r.ok || r.status === 206) body = await r.text();
