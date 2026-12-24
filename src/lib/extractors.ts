@@ -345,6 +345,65 @@ export function streamMediaInfo(url: string, context = ""): { quality: string; a
   } as Record<string, string>)[rawA] || "";
   return { quality, audioLanguage };
 }
+
+/** Parse actual HLS master-playlist metadata. These values describe the
+ * delivered stream, not the embed page or subtitle tracks. */
+export function parseHlsMetadata(playlist: string): { quality: string; audioLanguage: string } {
+  const heights: number[] = [];
+  for (const match of playlist.matchAll(/#EXT-X-STREAM-INF:([^\r\n]*)/gi)) {
+    const attrs = match[1];
+    const resolution = attrs.match(/(?:^|,)RESOLUTION=(\d+)x(\d+)/i);
+    if (resolution) heights.push(Number(resolution[2]));
+    const name = attrs.match(/(?:^|,)NAME="([^"]+)"/i)?.[1];
+    const namedHeight = name?.match(/(?:^|[^0-9])(2160|1440|1080|720|576|480|360)p?(?:$|[^0-9])/i)?.[1];
+    if (namedHeight) heights.push(Number(namedHeight));
+  }
+  const maxHeight = heights.length ? Math.max(...heights) : 0;
+  const quality = maxHeight ? (maxHeight >= 2160 ? "2160p" : maxHeight >= 1440 ? "1440p" : maxHeight >= 1080 ? "1080p" : maxHeight >= 720 ? "720p" : maxHeight >= 576 ? "576p" : maxHeight >= 480 ? "480p" : "360p") : "";
+  const languageNames: Record<string, string> = {
+    es: "Spanish", spa: "Spanish", es-es: "Spanish", en: "English", eng: "English",
+    ja: "Japanese", jpn: "Japanese", ko: "Korean", kor: "Korean", zh: "Chinese",
+    zho: "Chinese", pt: "Portuguese", por: "Portuguese", fr: "French", fra: "French",
+    de: "German", deu: "German", it: "Italian", ita: "Italian", ru: "Russian", rus: "Russian"
+  };
+  const languages = new Set<string>();
+  for (const match of playlist.matchAll(/#EXT-X-MEDIA:([^\r\n]*)/gi)) {
+    const attrs = match[1];
+    if (!/(?:^|,)TYPE=AUDIO(?:,|$)/i.test(attrs)) continue;
+    const code = attrs.match(/(?:^|,)LANGUAGE="([^"]+)"/i)?.[1]?.toLowerCase();
+    const name = attrs.match(/(?:^|,)NAME="([^"]+)"/i)?.[1]?.trim();
+    const language = (code && languageNames[code]) || (name && Object.values(languageNames).includes(name) ? name : "");
+    if (language) languages.add(language);
+  }
+  return { quality, audioLanguage: [...languages].join(" / ") };
+}
+
+/** Fetch metadata from the actual HLS URL with the same site Referer used
+ * for playback. Failure is non-fatal: omit unknown labels rather than guess. */
+export async function inspectHlsMetadata(url: string, referer: string): Promise<{ quality: string; audioLanguage: string }> {
+  try {
+    const origin = new URL(referer).origin;
+    const response = await netFetch("hls-metadata", url, {
+      headers: {
+        "User-Agent": CHROME_UA,
+        Referer: referer,
+        Origin: origin,
+        Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
+      },
+      redirect: "follow",
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!response.ok) return { quality: "", audioLanguage: "" };
+    const type = response.headers.get("content-type") || "";
+    if (/text\/html/i.test(type)) return { quality: "", audioLanguage: "" };
+    const text = await response.text();
+    if (!text.trimStart().startsWith("#EXTM3U")) return { quality: "", audioLanguage: "" };
+    return parseHlsMetadata(text);
+  } catch {
+    return { quality: "", audioLanguage: "" };
+  }
+}
+
 export function findMediaUrl(html: string): { url: string; isHls: boolean; quality?: string; audioLanguage?: string } | null {
   // OK.ru serializes player configuration as HTML-escaped JSON. Decode
   // entities before scanning so the URL match ends at its closing quote.
@@ -776,9 +835,13 @@ export async function addEmbedStreams(args: {
         catch { /* keep direct response for final parse */ }
       }
       const mediaItems = findMediaUrls(html).slice(0, 8);
+      const inspectedItems = await Promise.all(mediaItems.map(async (media) => ({
+        ...media,
+        ...(media.isHls ? await inspectHlsMetadata(media.url, embed) : {}),
+      })));
       const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
-      for (let index = 0; index < mediaItems.length; index++) {
-        const media = mediaItems[index];
+      for (let index = 0; index < inspectedItems.length; index++) {
+        const media = inspectedItems[index];
         const route = media.isHls ? "/proxy/m3u8" : "/proxy/mp4";
         const target = new URL(route, workerBase);
         target.searchParams.set("url", media.url);
