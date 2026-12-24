@@ -254,10 +254,11 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
       }
     }
 
+    // fetchHtml already performs the single controlled challenge-host
+    // browser/direct attempt. Do not multiply that with three more embed
+    // requests: Lulu rate-limits these retries and returns the same short shell.
     const headerVariants: Record<string, string>[] = [
       { "User-Agent": CHROME_UA, Referer: embed, Origin: origin, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
-      { "User-Agent": CHROME_UA, Referer: origin + "/", Origin: origin, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
-      { "User-Agent": MOBILE_UA, Referer: embed, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
     ];
     if (!html) for (const headers of headerVariants) {
       try {
