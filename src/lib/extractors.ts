@@ -1246,6 +1246,13 @@ export async function addEmbedStreams(args: {
         catch { /* keep direct response for final parse */ }
       }
       const mediaItems = findMediaUrls(html).slice(0, 8);
+      // Some Abyss player versions expose a signed URL directly on a video
+      // or source element without a .mp4/.m3u8 suffix. Keep that real media
+      // element as a candidate instead of dropping the provider tab.
+      if (!mediaItems.length) {
+        const direct = findMediaUrl(html);
+        if (direct) mediaItems.push(direct);
+      }
       const inspectedItems = await Promise.all(mediaItems.map(async (media) => {
         return media;
       }));
