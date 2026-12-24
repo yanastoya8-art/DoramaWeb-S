@@ -302,7 +302,7 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
       );
       return null;
     }
-    const master = unique.find((value) => /\\.m3u8(?:$|[?#])/i.test(value));
+    const master = unique.find((value) => /\.m3u8(?:$|[?#])/i.test(value));
     if (!master) {
       diagnostic("player configuration contained no explicit HLS master playlist");
       return null;
