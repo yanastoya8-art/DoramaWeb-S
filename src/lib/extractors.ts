@@ -303,19 +303,19 @@ function decodeHtmlEntitiesForMedia(value: string): string {
     .replace(/\\\//g, "/");
 }
 
-function mediaFromSourcesArray(source: string): { url: string; isHls: boolean } | null {
+function mediaFromSourcesArray(source: string): { url: string; isHls: boolean; quality?: string; audioLanguage?: string } | null {
   const match = source.match(/["']?sources["']?\s*[:=]\s*(\[[\s\S]*?\])(?=\s*[,;)}]|$)/i);
   if (!match) return null;
   const block = match[1];
   const objects = [...block.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]);
-  const candidates: { url: string; isHls: boolean }[] = [];
+  const candidates: { url: string; isHls: boolean; quality?: string; audioLanguage?: string }[] = [];
   for (const object of objects) {
     const url = object.match(/["']?(?:file|src|url)["']?\s*:\s*["']([^"']+)["']/i)?.[1];
     if (!url || !/^https?:\/\//i.test(url) || isDecoyUrl(url)) continue;
     const type = object.match(/["']?type["']?\s*:\s*["']([^"']+)["']/i)?.[1]?.toLowerCase() || "";
     const isHls = /\.m3u8(?:$|[?#])/i.test(url) || /mpegurl|m3u8|hls/.test(type);
     const isMp4 = /\.mp4(?:$|[?#])/i.test(url) || /video\/mp4/.test(type);
-    if (isHls || isMp4) candidates.push({ url, isHls });
+    if (isHls || isMp4) candidates.push({ url, isHls, ...streamMediaInfo(url, object) });
   }
   const hls = candidates.find((candidate) => candidate.isHls);
   if (hls) return hls;
@@ -324,10 +324,23 @@ function mediaFromSourcesArray(source: string): { url: string; isHls: boolean } 
   const strings = [...block.matchAll(/["'](https?:\/\/[^"'\s<>]+)["']/gi)].map((m) => m[1]);
   const selected = strings.find((url) => /\.m3u8(?:$|[?#])/i.test(url) && !isDecoyUrl(url))
     || strings.find((url) => /\.mp4(?:$|[?#])/i.test(url) && !isDecoyUrl(url));
-  return selected ? { url: selected, isHls: /\.m3u8(?:$|[?#])/i.test(selected) } : null;
+  return selected ? { url: selected, isHls: /\.m3u8(?:$|[?#])/i.test(selected), ...streamMediaInfo(selected, block) } : null;
 }
 
-export function findMediaUrl(html: string): { url: string; isHls: boolean } | null {
+export function streamMediaInfo(url: string, context = ""): { quality: string; audioLanguage: string } {
+  const text = url + " " + context;
+  const q = text.match(/(?:^|[^0-9])(2160|1440|1080|720|576|480|360)p(?:[^0-9]|$)/i)
+    || text.match(/(?:^|[^a-z0-9])(4k|uhd|fhd|hd|sd)(?:[^a-z0-9]|$)/i);
+  const rawQ = q?.[1]?.toLowerCase() || "";
+  const quality = /^\d/.test(rawQ) ? rawQ + "p" : ({ "4k": "2160p", uhd: "2160p", fhd: "1080p", hd: "720p", sd: "480p" } as Record<string,string>)[rawQ] || "";
+  const audio = context.match(/(?:audio[_ -]?(?:language|lang)|(?:language|lang)[_ -]?audio|dub(?:bed)?[_ -]?language)\s*[=:\"']+\s*(?:\[?\"?)(spanish|español|castellano|latino|english|japanese|korean|chinese|portuguese|french|german|italian|es|en|ja|ko|zh|pt|fr|de|it)\b/i)
+    || context.match(/(?:audio|dub)\s*[:=]\s*(spanish|español|castellano|latino|english|japanese|korean|chinese|portuguese|french|german|italian)\b/i);
+  const rawA = audio?.[1]?.toLowerCase() || "";
+  const audioLanguage = ({ español: "Spanish", spanish: "Spanish", castellano: "Spanish", latino: "Spanish (Latino)", english: "English", japanese: "Japanese", korean: "Korean", chinese: "Chinese", portuguese: "Portuguese", french: "French", german: "German", italian: "Italian", es: "Spanish", en: "English", ja: "Japanese", ko: "Korean", zh: "Chinese", pt: "Portuguese", fr: "French", de: "German", it: "Italian" } as Record<string,string>)[rawA] || "";
+  return { quality, audioLanguage };
+}
+
+export function findMediaUrl(html: string): { url: string; isHls: boolean; quality?: string; audioLanguage?: string } | null {
   // OK.ru serializes player configuration as HTML-escaped JSON. Decode
   // entities before scanning so the URL match ends at its closing quote.
   const source = decodeHtmlEntitiesForMedia(html);
@@ -350,7 +363,7 @@ export function findMediaUrl(html: string): { url: string; isHls: boolean } | nu
     source.match(/<(?:video|source)\b[^>]*src="([^"]+)"/i)?.[1] ||
     source.match(/<meta\b[^>]*(?:property|name)="og:video(?::url)?"[^>]*content="([^"]+)"/i)?.[1];
   if (taggedMedia && !isDecoyUrl(taggedMedia)) {
-    return { url: taggedMedia, isHls: /\.m3u8(?:$|\?)/i.test(taggedMedia) };
+    return { url: taggedMedia, isHls: /\.m3u8(?:$|\?)/i.test(taggedMedia), ...streamMediaInfo(taggedMedia, source) };
   }
   // Uqload uses JWPlayer sources as either string arrays or objects.
   const sourceArray = mediaFromSourcesArray(source);
@@ -359,17 +372,17 @@ export function findMediaUrl(html: string): { url: string; isHls: boolean } | nu
     source,
     /https?:\/\/[^"'\s\\<>]+\.m3u8[^"'\s\\<>]*/
   );
-  if (m3u8) return { url: m3u8, isHls: true };
+  if (m3u8) return { url: m3u8, isHls: true, ...streamMediaInfo(m3u8, source) };
   const mf = firstRealMatch(
     source,
     /https:\/\/download\d+\.mediafire\.com[^"'\s\\<>]+/
   );
-  if (mf) return { url: mf, isHls: false };
+  if (mf) return { url: mf, isHls: false, ...streamMediaInfo(mf, source) };
   const mp4 = firstRealMatch(
     source,
     /https?:\/\/[^"'\s\\<>]+\.mp4[^"'\s\\<>]*/
   );
-  if (mp4) return { url: mp4, isHls: false };
+  if (mp4) return { url: mp4, isHls: false, ...streamMediaInfo(mp4, source) };
   return null;
 }
 
@@ -406,6 +419,11 @@ export async function addEmbedStreams(args: {
 }): Promise<boolean> {
   const { embed, epSlug, label, prefix, denoBase, add, env } =
     args;
+  const infoFromEmbed = streamMediaInfo(embed);
+  const infoLabel = (quality = infoFromEmbed.quality, audioLanguage = infoFromEmbed.audioLanguage) => {
+    const parts = [quality, audioLanguage ? "Audio: " + audioLanguage : ""].filter(Boolean);
+    return parts.length ? " [" + parts.join(" · ") + "]" : "";
+  };
   // Do not return browser-only embed pages as if they were streams.
   // Unsupported or unresolved providers are omitted from Stremio's player list.
   const ext = () => {};
@@ -653,7 +671,7 @@ export async function addEmbedStreams(args: {
         add({
           url: target.toString(),
           name: `${label} ${media.isHls ? "HLS" : "MP4"}`,
-          title: `▶ uqload — ${label}`,
+          title: `▶ uqload — ${label}${infoLabel(media.quality, media.audioLanguage)}`,
           behaviorHints: {
             notWebReady: false,
             filename: `${epSlug}.${ext}`,
@@ -736,7 +754,7 @@ export async function addEmbedStreams(args: {
         add({
           url: target.toString(),
           name: `${label} ${media.isHls ? "HLS" : "MP4"}`,
-          title: `▶ ${hostFromEmbed(embed)} — ${label}`,
+          title: `▶ ${hostFromEmbed(embed)} — ${label}${infoLabel(media.quality, media.audioLanguage)}`,
           behaviorHints: {
             notWebReady: false,
             filename: `${epSlug}.${media.isHls ? "m3u8" : "mp4"}`,
