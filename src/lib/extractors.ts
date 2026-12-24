@@ -372,9 +372,8 @@ export function streamMediaInfo(_url: string, context = ""): { quality: string; 
   // describe captions rather than the soundtrack.
   const hasSubtitleContext = /subtitle|subtitles|caption|captions/i.test(context);
   const audioValues: string[] = [];
-  const explicitAudioKeys = "audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio_track|audioTrack|audio";
   const patterns = [
-    new RegExp('(?<![A-Za-z])["\\']?(?:' + explicitAudioKeys + ')["\\']?\\s*[:=]\\s*(?:["\\']([^"\\']+)["\\']|\\[([^\\]]+)\\])', "gi"),
+    /(?<![A-Za-z])["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio_track|audioTrack|audio)["']?\\s*[:=]\\s*(?:["']([^"']+)["']|\\[([^\\]]+)\\])/gi,
     ...(!hasSubtitleContext ? [/(?<![A-Za-z])["']?(?:lang|language)["']?\\s*[:=]\\s*(?:["']([^"']+)["']|\\[([^\\]]+)\\])/gi] : []),
   ];
   for (const pattern of patterns) {
