@@ -53,9 +53,43 @@ describe("extractors puros", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     try {
-      const media = await extractDood("https://playmogo.com/e/dood123");
-      expect(media).toMatch(/^https:\/\/cdn\.example\/video[a-zA-Z0-9]{10}\?token=dood123&expiry=\d+$/);
+      const streams: any[] = [];
+      const handled = await addEmbedStreams({
+        embed: "https://playmogo.com/e/dood123",
+        epSlug: "purple-dahlia-1x3",
+        label: "DoramaExpress",
+        prefix: "dexpress",
+        denoBase: "https://relay.example",
+        add: (stream) => streams.push(stream),
+      });
+      expect(handled).toBe(true);
+      expect(streams).toHaveLength(1);
+      expect(streams[0].url).toContain("/proxy/mp4?url=");
+      expect(streams[0].title).toContain("dood");
       expect(calls.filter((url) => url.includes("/pass_md5/"))).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("resolves Abyss embeds into proxied HLS streams", async () => {
+    const originalFetch = globalThis.fetch;
+    const html = '<html><script>player.setup({sources:[{file:"https://cdn.example/abyss/master.m3u8",type:"application/x-mpegURL"}]});</script>' + "x".repeat(600) + "</html>";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(html, { status: 200 })));
+    try {
+      const streams: any[] = [];
+      const handled = await addEmbedStreams({
+        embed: "https://abyss.to/e/abyss123",
+        epSlug: "purple-dahlia-1x3",
+        label: "DoramaExpress",
+        prefix: "dexpress",
+        denoBase: "https://relay.example",
+        add: (stream) => streams.push(stream),
+      });
+      expect(handled).toBe(true);
+      expect(streams).toHaveLength(1);
+      expect(streams[0].url).toContain("/proxy/m3u8?url=");
+      expect(streams[0].url).toContain(encodeURIComponent("https://cdn.example/abyss/master.m3u8"));
     } finally {
       vi.unstubAllGlobals();
     }
