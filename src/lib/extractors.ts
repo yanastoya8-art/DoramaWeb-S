@@ -194,17 +194,13 @@ export async function extractMixdrop(embedUrl: string): Promise<string | null> {
 
 export async function extractStreamwish(embedUrl: string): Promise<string | null> {
   try {
-    const embed = embedUrl.replace(/\\/(?:f|d|v)\\/([a-z0-9-]+)/i, "/e/$1");
+    const embed = embedUrl.replace(/\/(?:f|d|v)\/([a-z0-9-]+)/i, "/e/$1");
     const parsedEmbed = new URL(embed);
     const origin = parsedEmbed.origin;
-
-    // Lulu/StreamWish may rotate its CDN host and obfuscate player config
-    // using HTML entities, JS escapes, percent encoding or P.A.C.K.E.R.
-    // Retry the exact embed Referer, origin-root Referer, then a clean request.
     let html = "";
     for (const headers of [
       { "User-Agent": CHROME_UA, Referer: embed, Origin: origin, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
-      { "User-Agent": CHROME_UA, Referer: `${origin}/`, Origin: origin, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
+      { "User-Agent": CHROME_UA, Referer: origin + "/", Origin: origin, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
       { "User-Agent": MOBILE_UA, Referer: embed, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
     ]) {
       try {
@@ -215,10 +211,10 @@ export async function extractStreamwish(embedUrl: string): Promise<string | null
           console.error("[streamwish] embed fetch failed", response.status, parsedEmbed.hostname);
           continue;
         }
-        const candidate = await response.text();
-        if (candidate.length > html.length) html = candidate;
-        if (/cdn-tnmr|premilkyway|\\.m3u8|sources?\\s*[:=]|jwplayer|eval\\s*\\(/i.test(candidate)) {
-          html = candidate;
+        const body = await response.text();
+        if (body.length > html.length) html = body;
+        if (/cdn-tnmr|premilkyway|\.m3u8|sources?\s*[:=]|jwplayer|eval\s*\(/i.test(body)) {
+          html = body;
           break;
         }
       } catch (error) {
@@ -234,31 +230,32 @@ export async function extractStreamwish(embedUrl: string): Promise<string | null
       .replace(/\\u0026/gi, "&")
       .replace(/\\u003d/gi, "=")
       .replace(/\\u002f/gi, "/")
-      .replace(/\\\\\\//g, "/")
+      .replace(/\\\//g, "/")
       .replace(/\\x3a/gi, ":")
       .replace(/\\x2f/gi, "/");
-    try { decoded = decodeURIComponent(decoded.replace(/%(?![0-9a-f]{2})/gi, "%25")); } catch { /* retain decoded source */ }
+    try {
+      decoded = decodeURIComponent(decoded.replace(/%(?![0-9a-f]{2})/gi, "%25"));
+    } catch { /* retain partially decoded source */ }
     const unpacked = unpackPacker(decoded) || decoded;
     const candidates: string[] = [];
     const add = (value: string | undefined) => {
       if (!value) return;
-      let candidate = value.trim().replace(/\\\\\\//g, "/").replace(/&amp;/gi, "&");
+      let candidate = value.trim().replace(/\\\//g, "/").replace(/&amp;/gi, "&");
       if (candidate.startsWith("//")) candidate = "https:" + candidate;
-      if (!/^https?:\\/\\//i.test(candidate)) return;
+      if (!/^https?:\/\//i.test(candidate)) return;
       try {
         const u = new URL(candidate);
         const host = u.hostname.toLowerCase();
-        const allowed = /(^|\\.)(premilkyway\\.com|acek-cdn\\.com|devcorp\\.me)$/i.test(host) ||
-          /cdn-tnmr/i.test(host);
+        const allowed = /(^|\.)(premilkyway\.com|acek-cdn\.com|devcorp\.me)$/i.test(host) || /cdn-tnmr/i.test(host);
         if (u.protocol !== "https:" || !allowed) return;
-        if (/\\.m3u8(?:$|[?#])/i.test(u.href) || /cdn-tnmr/i.test(host)) candidates.push(u.href);
+        if (/\.m3u8(?:$|[?#])/i.test(u.href) || /cdn-tnmr/i.test(host)) candidates.push(u.href);
       } catch { /* malformed player field */ }
     };
-    for (const match of unpacked.matchAll(/["']?(?:file|src|url|hls\\d*|sources?|playlist|hlsUrl)["']?\\s*[:=]\\s*["']([^"'<>]{8,4096})["']/gi)) add(match[1]);
-    for (const match of unpacked.matchAll(/(?:https?:)?\\/\\/[^"'\\\\\\s<>]+/gi)) add(match[0]);
+    for (const match of unpacked.matchAll(/["']?(?:file|src|url|hls\d*|sources?|playlist|hlsUrl)["']?\s*[:=]\s*["']([^"'<>]{8,4096})["']/gi)) add(match[1]);
+    for (const match of unpacked.matchAll(/(?:https?:)?\/\/[^"'\s<>]+/gi)) add(match[0]);
     const unique = [...new Set(candidates)];
     if (!unique.length) {
-      console.error("[streamwish] no allowed CDN URL", parsedEmbed.hostname, "bytes=", html.length, "packed=", unpacked !== decoded, html.slice(0, 420).replace(/\\s+/g, " "));
+      console.error("[streamwish] no allowed CDN URL", parsedEmbed.hostname, "bytes=", html.length, "packed=", unpacked !== decoded, html.slice(0, 420).replace(/\s+/g, " "));
       return null;
     }
     console.log("[streamwish] resolved", parsedEmbed.hostname, "candidates=", unique.length);
