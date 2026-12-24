@@ -25,7 +25,7 @@ const withGenre = (opts: string[]): CatalogExtra[] => [
 
 export const MANIFEST = {
   id: ADDON_ID,
-  version: "1.19.28",
+  version: "1.19.29",
   name: "DoramasWeb",
   description: "Fuentes de Doramas en español y subtituladas",
   // Fallback por si el manifest se consume fuera del handler; en runtime
@@ -59,8 +59,6 @@ export const MANIFEST = {
   idPrefixes: [
     "tt", // ids IMDb de series (meta/stream ligeros + streams por s/e)
     "tmdb:", // catálogo propio "Doramas (TMDB)"
-    "dlat:", "dplay:", "kplay:", "dflix:", "tudorama:",
-    "dyt:", "dsub:", "yandi:", "kisskh:", "onetouch:", "kissasia:", "korg:", "kclub:",
-    "gplay:", "dexpress:",
+    "kisskh:", "dexpress:",
   ],
 };
