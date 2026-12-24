@@ -184,6 +184,34 @@ export async function extractDood(
       }
     }
     if (!hasDoodSource(html)) html = await fetchHtml(embedUrl, env);
+    // When Browser Rendering is rate-limited, try free public HTML relays for
+    // the static Dood bootstrap. The pass_md5 path is enough to construct the
+    // signed MP4 without executing the player JavaScript.
+    if (!hasDoodSource(html)) {
+      const encodedEmbed = encodeURIComponent(embedUrl);
+      const relays = [
+        `https://api.allorigins.win/raw?url=${encodedEmbed}`,
+        `https://api.codetabs.com/v1/proxy?quest=${encodedEmbed}`,
+        `https://corsproxy.io/?${encodedEmbed}`,
+      ];
+      for (const relayUrl of relays) {
+        try {
+          const relay = await netFetch("proxy", relayUrl, {
+            headers: { "User-Agent": CHROME_UA },
+            signal: AbortSignal.timeout(7000),
+          });
+          if (!relay.ok) continue;
+          const candidate = (await relay.text()).replace(/\\\\\\//g, "/");
+          if (candidate.length > 200 && hasDoodSource(candidate)) {
+            html = candidate;
+            console.log("[dood] bootstrap recovered through public relay", new URL(relayUrl).hostname);
+            break;
+          }
+        } catch {
+          // Continue to the next free relay.
+        }
+      }
+    }
     // Browser Rendering can execute the Dood player and expose its final
     // signed MP4 directly on the video element, without leaving /pass_md5
     // in the rendered DOM. Prefer that live URL when present.
