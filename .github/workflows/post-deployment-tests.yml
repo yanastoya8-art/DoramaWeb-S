@@ -52,14 +52,15 @@ jobs:
           const result = await get('/stream/series/' + encodeURIComponent(episodeId) + '.json');
           if (!Array.isArray(result.streams)) throw new Error('Stream endpoint has no streams array');
 
+          const disabledHosts = [
+            'lulustream', 'luluvdo', 'luluvido', 'luluvid', 'luplaylu',
+            'byse', 'abyss', 'dood', 'playmogo', 'uqload', 'streamwish',
+            'filemoon', 'earnvid', 'morencius', 'onetouch', 'pandrama'
+          ];
           const allowed = (url) => {
             try {
-              const u = new URL(url);
-              const host = u.hostname.toLowerCase();
-              return ['ok.ru', 'pixeldrain.com'].some(h => host === h || host.endsWith('.' + h)) ||
-                host === 'stremio-doramas.yana-stoya8.workers.dev' ||
-                host === 'kisskh.co' ||
-                host.endsWith('.kisskh.co');
+              const host = new URL(url).hostname.toLowerCase();
+              return !disabledHosts.some(token => host.includes(token));
             } catch { return false; }
           };
           const invalid = result.streams.filter(s => typeof s.url !== 'string' || !allowed(s.url));
