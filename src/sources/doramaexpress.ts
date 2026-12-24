@@ -21,39 +21,39 @@ export function extractDoramaExpressEmbeds(html: string): string[] {
     let value = decodeEntities(raw.trim()).replace(/\\\//g, "/").replace(/&amp;/gi, "&");
     try { value = decodeURIComponent(value); } catch { /* not URI-encoded */ }
     if (value.startsWith("//")) value = "https:" + value;
-    // Player tabs sometimes wrap the real provider URL in a same-site URL.
     try {
       const parsed = new URL(value);
-      if (/^(?:doramaexpress\\.com|www\\.doramaexpress\\.com)$/i.test(parsed.hostname)) {
+      if (/^(?:doramaexpress\.com|www\.doramaexpress\.com)$/i.test(parsed.hostname)) {
         for (const nested of parsed.searchParams.values()) add(nested, depth + 1);
         return;
       }
       if (!/^https?:$/.test(parsed.protocol) || !supportedHost.test(parsed.hostname)) return;
-      if (/\\.(?:png|jpe?g|webp|gif|css|js)(?:$|\\?)/i.test(parsed.pathname)) return;
+      if (/\.(?:png|jpe?g|webp|gif|css|js)(?:$|\?)/i.test(parsed.pathname)) return;
       found.add(parsed.toString());
     } catch {
-      // Attribute values can contain a serialized/escaped absolute URL.
-      const matches = value.replace(/\\\\u0026/gi, "&").replace(/\\\\u003d/gi, "=").replace(/\\\\u002f/gi, "/").match(/https?:\\/\\/[^\\s"'<>]+|\\/\\/[^\\s"'<>]+/gi) || [];
+      const normalized = value.replace(/\\u0026/gi, "&").replace(/\\u003d/gi, "=").replace(/\\u002f/gi, "/");
+      const matches = normalized.match(/https?:\/\/[^\s"'<>]+|\/\/[^\s"'<>]+/gi) || [];
       for (const match of matches) add(match, depth + 1);
     }
   };
-  // Read every URL-bearing attribute independently; provider buttons often
-  // place data-name/class before data-url, and lazy tabs use different attrs.
-  for (const tagMatch of html.matchAll(/<(?:iframe|a|div|li|button|source)\\b[^>]*>/gi)) {
+
+  // Read every URL-bearing attribute independently; lazy tabs use different attrs.
+  for (const tagMatch of html.matchAll(/<(?:iframe|a|div|li|button|source)\b[^>]*>/gi)) {
     const tag = tagMatch[0];
     const label = [
-      tag.match(/\\bdata-(?:name|server|provider|label)=['"]([^'"]+)['"]/i)?.[1],
-      tag.match(/\\btitle=['"]([^'"]+)['"]/i)?.[1],
-      tag.match(/\\bclass=['"]([^'"]+)['"]/i)?.[1],
+      tag.match(/\bdata-(?:name|server|provider|label)=['"]([^'"]+)['"]/i)?.[1],
+      tag.match(/\btitle=['"]([^'"]+)['"]/i)?.[1],
+      tag.match(/\bclass=['"]([^'"]+)['"]/i)?.[1],
     ].filter(Boolean).join(" ");
     const isTab = /iframe|player|server|host|tab|option|ypp-src|pick-src|dood|abyss/i.test(tag + " " + label);
     if (!isTab) continue;
-    for (const attr of tag.matchAll(/\\b(?:src|data-src|data-url|data-link|data-embed|data-iframe|data-player|href)=['"]([^'"]+)['"]/gi)) add(attr[1]);
+    for (const attr of tag.matchAll(/\b(?:src|data-src|data-url|data-link|data-embed|data-iframe|data-player|href)=['"]([^'"]+)['"]/gi)) add(attr[1]);
   }
+
   // Also inspect script/config JSON, including escaped and percent-encoded URLs.
-  const normalizedHtml = html.replace(/\\\\\\//g, "/").replace(/\\\\u002f/gi, "/").replace(/&amp;/gi, "&");
-  for (const m of normalizedHtml.matchAll(/(?:https?:)?\\/\\/[^"'\\s<>\\\\]+/gi)) add(m[0]);
-  for (const m of normalizedHtml.matchAll(/https?%3a%2f%2f[^"'\\s<>]+/gi)) add(m[0]);
+  const normalizedHtml = html.replace(/\\\//g, "/").replace(/\\u002f/gi, "/").replace(/&amp;/gi, "&");
+  for (const m of normalizedHtml.matchAll(/(?:https?:)?\/\/[^"'\s<>\\]+/gi)) add(m[0]);
+  for (const m of normalizedHtml.matchAll(/https?%3a%2f%2f[^"'\s<>]+/gi)) add(m[0]);
   return [...found];
 }
 
