@@ -271,12 +271,6 @@ class KisskhSource extends SourceBase {
 
     for (const url of directMp4) {
       const isHls = /\.m3u8/i.test(url);
-      const mediaInfo = streamMediaInfo(url, resText);
-      const playlistInfo = isHls ? await inspectHlsMetadata(url, KISSKH_BASE) : { quality: "", audioLanguage: "" };
-      const detectedQuality = playlistInfo.quality || mediaInfo.quality;
-      const detectedAudio = playlistInfo.audioLanguage || mediaInfo.audioLanguage;
-      const infoParts = [detectedQuality, detectedAudio ? "Audio: " + detectedAudio : ""].filter(Boolean);
-      const infoSuffix = infoParts.length ? " [" + infoParts.join(" · ") + "]" : "";
       if (isHls && denoBase) {
         // HLS: Stremio exige CORS → relay /hls del Deno.
         add({
