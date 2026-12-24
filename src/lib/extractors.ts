@@ -146,25 +146,44 @@ export async function extractDood(
     // Sin env la página /e/ suele caer en challenge CF (403); fetchHtml se
     // encarga: directo → proxy Deno → Browser Rendering (si está seteado).
     let html = "";
-    // Dood injects its signed MP4 only after the video player initializes.
-    // Wait specifically for the video source instead of accepting the initial
-    // DOMContentLoaded shell, which can still contain no playable URL.
-    if (env) {
+    // First request the embed with DoramaExpress as the parent Referer. This
+    // often exposes the player bootstrap directly and avoids spending the
+    // limited Browser Rendering quota for a simple Dood page fetch.
+    try {
+      const response = await netFetch("direct", embedUrl, {
+        headers: {
+          "User-Agent": CHROME_UA,
+          Referer: "https://doramaexpress.com/",
+          Origin: "https://doramaexpress.com",
+          Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
+        },
+        redirect: "follow",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (response.ok) html = await response.text();
+    } catch (error) {
+      console.log("[dood] direct embed fetch failed", String(error).slice(0, 160));
+    }
+
+    // If the raw page does not expose a source, wait for the player to inject
+    // its signed MP4 in a real browser. Fall back to the shared fetch cascade
+    // only when neither direct nor rendered HTML contains player bootstrap.
+    const hasDoodSource = (value: string) =>
+      /<(?:video|source)\\b/i.test(value) || /\\/pass_md5\\//i.test(value);
+    if (!hasDoodSource(html) && env) {
       try {
         const rendered = await renderPageDiagnostic(embedUrl, env, {
           wait: "load",
           waitForSelector: "video.vjs-tech[src]",
           timeoutMs: 18000,
         });
-        html = rendered.html || "";
+        if (rendered.html) html = rendered.html;
         if (html) console.log("[dood] browser player HTML acquired", html.length, "bytes");
       } catch (error) {
         console.log("[dood] browser player render failed", String(error).slice(0, 180));
       }
     }
-    if (!html || (!/<(?:video|source)\b/i.test(html) && !/\/pass_md5\//i.test(html))) {
-      html = await fetchHtml(embedUrl, env);
-    }
+    if (!hasDoodSource(html)) html = await fetchHtml(embedUrl, env);
     // Browser Rendering can execute the Dood player and expose its final
     // signed MP4 directly on the video element, without leaving /pass_md5
     // in the rendered DOM. Prefer that live URL when present.
