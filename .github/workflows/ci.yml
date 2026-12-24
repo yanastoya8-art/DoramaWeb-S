@@ -16,4 +16,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run tsc
+      - uses: denoland/setup-deno@v2
+      - run: deno check deno/fetch.ts
       - run: npm test
