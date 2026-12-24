@@ -32,7 +32,7 @@ function isAnySiteNotFound(e: unknown): boolean {
 export async function fetchHtml(
   url: string,
   env?: Env,
-  opts?: { allowShort?: boolean }
+  opts?: { allowShort?: boolean; requireMatch?: (html: string) => boolean }
 ): Promise<string> {
   const encoded = encodeURIComponent(url);
   // APIs JSON (kisskh /api/...) devuelven cuerpos < 500B válidos: con
@@ -54,6 +54,8 @@ export async function fetchHtml(
     const html = await r.text();
     if (html.length < MIN_LEN)
       throw new Error(`${name}: too short (${html.length}b)`);
+    if (opts?.requireMatch && !opts.requireMatch(html))
+      throw new Error(`${name}: response has no matching media source`);
     if (name !== "direct") console.log(`[fetchHtml] ${name} for ${url}`);
     return html;
   };
@@ -80,22 +82,28 @@ export async function fetchHtml(
           timeoutMs: 16000,
           signal: controller.signal,
         });
-        if (html && html.length >= MIN_LEN) {
+        if (html && html.length >= MIN_LEN && (!opts?.requireMatch || opts.requireMatch(html))) {
           clearTimeout(globalTimer);
           console.log(`[fetchHtml] render (challenge) for ${url}`);
           return html;
         }
       }
-      const html = await tryFetch(
-        "direct-challenge",
-        () =>
-          netFetch("direct", url, {
-            headers: CHROME_HEADERS,
-            signal: anySignal(AbortSignal.timeout(4000), controller.signal),
-          })
-      );
-      clearTimeout(globalTimer);
-      return html;
+      try {
+        const html = await tryFetch(
+          "direct-challenge",
+          () =>
+            netFetch("direct", url, {
+              headers: CHROME_HEADERS,
+              signal: anySignal(AbortSignal.timeout(4000), controller.signal),
+            })
+        );
+        clearTimeout(globalTimer);
+        return html;
+      } catch (e) {
+        if (isAnySiteNotFound(e) || !opts?.requireMatch) throw e;
+        // A 200 challenge/player shell is not useful when the caller requires
+        // a media URL; continue through the remaining fetch strategies.
+      }
     }
 
     const proxyBase = env?.FETCH_PROXY_URL?.trim();
@@ -136,7 +144,7 @@ export async function fetchHtml(
         timeoutMs: 16000,
         signal: controller.signal,
       });
-      if (html && html.length >= MIN_LEN) {
+      if (html && html.length >= MIN_LEN && (!opts?.requireMatch || opts.requireMatch(html))) {
         clearTimeout(globalTimer);
         console.log(`[fetchHtml] render for ${url}`);
         return html;
