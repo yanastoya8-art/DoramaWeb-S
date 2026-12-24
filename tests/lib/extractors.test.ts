@@ -67,13 +67,13 @@ describe("extractors puros", () => {
       "#EXT-X-STREAM-INF:BANDWIDTH=500000,QUALITY=sd",
       "sd/index.m3u8",
     ].join("\n");
-    // Mixed adaptive renditions must not be reported as one fixed quality.
-    expect(parseHlsMetadata(playlist)).toEqual({ quality: "", audioLanguage: "" });
+    // Adaptive playlists use the highest actual advertised resolution.
+    expect(parseHlsMetadata(playlist)).toEqual({ quality: "720p", audioLanguage: "" });
     expect(parseHlsMetadata([
       "#EXTM3U",
       "#EXT-X-STREAM-INF:BANDWIDTH=2000000,QUALITY=hd",
       "hd/index.m3u8",
-    ].join("\\n"))).toEqual({ quality: "720p", audioLanguage: "" });
+    ].join("\n"))).toEqual({ quality: "720p", audioLanguage: "" });
   });
 
   it("reads quality and audio language from the actual HLS master playlist", () => {
@@ -87,9 +87,19 @@ describe("extractors puros", () => {
       "1080/index.m3u8",
       '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Spanish",LANGUAGE="es"',
     ].join("\n");
-    // The master advertises both 720p and 1080p; the player may select
-    // either rendition, so the add-on must not claim a fixed 1080p stream.
-    expect(parseHlsMetadata(master)).toEqual({ quality: "", audioLanguage: "Spanish / English" });
+    // Highest variant wins; subtitle language is not included as audio.
+    expect(parseHlsMetadata(master)).toEqual({ quality: "1080p", audioLanguage: "Spanish / English" });
+  });
+
+  it("prefers measured HLS resolution over a conflicting provider QUALITY label", () => {
+    const playlist = [
+      "#EXTM3U",
+      '#EXT-X-STREAM-INF:BANDWIDTH=6200000,RESOLUTION=1280x720,QUALITY="1080p"',
+      "video_720.m3u8",
+      '#EXT-X-STREAM-INF:BANDWIDTH=6200000,RESOLUTION=1920x1080,QUALITY="720p"',
+      "video_1080.m3u8",
+    ].join("\n");
+    expect(parseHlsMetadata(playlist)).toEqual({ quality: "1080p", audioLanguage: "" });
   });
 
   it("findMediaUrl encuentra HLS y MP4 y salta señuelos", () => {
