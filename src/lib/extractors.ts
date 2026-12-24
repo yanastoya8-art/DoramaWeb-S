@@ -158,7 +158,17 @@ export async function extractDood(
       signal: AbortSignal.timeout(10000),
     });
     if (!r.ok) return null;
-    const base = (await fetchHtml(`${origin}${m[0]}`, env)).trim();
+    // The /pass_md5 endpoint returns the CDN base as plain text. Reuse this
+    // response body; fetching the same URL again through fetchHtml could hit a
+    // different edge/challenge and discard a valid one-time response.
+    let base = (await r.text()).trim();
+    if (!base.startsWith("http")) {
+      try {
+        base = (await fetchHtml(`${origin}${m[0]}`, env)).trim();
+      } catch {
+        return null;
+      }
+    }
     if (!base.startsWith("http") || base.length > 300) return null;
     // makePlay() del player: 10 chars alfanuméricos + ?token=&expiry=
     const chars =
