@@ -6,7 +6,7 @@ import { fetchTmdb } from "../lib/tmdb/legacy";
 import { decodeEntities, toMetaPreview } from "../lib/html";
 import { denoBaseFromEnv, DOOD_HOSTS_RE, STREAMWISH_HOSTS_RE } from "../lib/hosts";
 import { makeStreamDeduper } from "../lib/streams";
-import { inspectHlsMetadata } from "../lib/extractors";
+
 import { extractDood, extractMp4upload } from "../lib/extractors";
 import {
   mediaflowExtractorUrl,
@@ -392,9 +392,6 @@ class PandramaSource extends SourceBase {
         src.includes("pandrama.vip/hls") ||
         src.includes("pandrama.tv/hls")
       ) {
-        const playlistInfo = await inspectHlsMetadata(src, `${PANDRAMA_BASE}/ver/${videoId}`);
-        const playlistLabel = [playlistInfo.quality, playlistInfo.audioLanguage ? "Audio: " + playlistInfo.audioLanguage : ""].filter(Boolean);
-        const playlistSuffix = playlistLabel.length ? " [" + playlistLabel.join(" · ") + "]" : "";
         const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
         const playlistUrl = new URL("/proxy/m3u8", workerBase);
         playlistUrl.searchParams.set("url", src);
@@ -402,7 +399,7 @@ class PandramaSource extends SourceBase {
         add({
           url: playlistUrl.toString(),
           name: "Pandrama HLS",
-          title: `▶ ${serverName} — Pandrama${playlistSuffix}`,
+          title: `▶ ${serverName} — Pandrama`,
           behaviorHints: {
             notWebReady: false,
             filename: "episode.m3u8",
