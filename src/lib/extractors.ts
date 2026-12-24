@@ -1,5 +1,6 @@
 import { CHROME_UA, MOBILE_UA, netFetch } from "./http";
 import { fetchHtml } from "./fetchHtml";
+import { renderPage } from "./render";
 import { hostFromEmbed, DOOD_HOSTS_RE, STREAMWISH_HOSTS_RE } from "./hosts";
 import { Env } from "./types";
 import {
@@ -466,12 +467,23 @@ export async function addEmbedStreams(args: {
     const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
     const isLulu = /lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(embed);
     const title = isLulu ? "lulu" : "streamwish";
+    let renderedMedia: { url: string; isHls: boolean } | null = null;
+    if (env) {
+      try {
+        const rendered = await renderPage(embed, env, {
+          referer: embed,
+          wait: "networkidle2",
+          timeoutMs: 15000,
+        });
+        renderedMedia = findMediaUrl(rendered || "");
+      } catch { /* keep the existing provider resolvers as fallback */ }
+    }
     // The Deno relay has provider-specific handling for FileLions/Lulu:
     // embed Referer is preserved for the playlist and every CDN segment.
     // Keep the Worker resolver as an independent fallback path.
     if (denoBase) {
       add({
-        url: `${denoBase}/streamwish?url=${encodeURIComponent(embed)}`,
+        url: `${denoBase}/streamwish?url=${encodeURIComponent(embed)}${renderedMedia?.isHls ? `&media=${encodeURIComponent(renderedMedia.url)}` : ""}`,
         name: `${label} HLS`,
         title: `▶ ${title} — ${label} [Deno]`,
         behaviorHints: {
@@ -482,7 +494,7 @@ export async function addEmbedStreams(args: {
       });
     }
     add({
-      url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}&format=hls`,
+      url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}&format=hls${renderedMedia?.isHls ? `&media=${encodeURIComponent(renderedMedia.url)}` : ""}`,
       name: `${label} HLS`,
       title: `▶ ${title} — ${label} [Worker]`,
       behaviorHints: {
@@ -643,9 +655,23 @@ export async function addEmbedStreams(args: {
   // Morencius signs the CDN playlist during embed resolution. Keep extraction
   // and playlist/segment playback on the Deno relay's stable egress.
   if (/morencius/i.test(embed)) {
+    let renderedMedia: { url: string; isHls: boolean } | null = null;
+    if (env && denoBase) {
+      try {
+        const rendered = await renderPage(embed, env, {
+          referer: embed,
+          wait: "networkidle2",
+          timeoutMs: 15000,
+        });
+        renderedMedia = findMediaUrl(rendered || "");
+      } catch { /* use the Deno-side resolver as fallback */ }
+    }
     if (denoBase) {
+      const target = new URL("/morencius", denoBase);
+      target.searchParams.set("url", embed);
+      if (renderedMedia?.isHls) target.searchParams.set("media", renderedMedia.url);
       add({
-        url: denoBase + "/morencius?url=" + encodeURIComponent(embed),
+        url: target.toString(),
         name: label + " HLS",
         title: "▶ morencius — " + label + " [Deno]",
         behaviorHints: {
