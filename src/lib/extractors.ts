@@ -1,6 +1,6 @@
 import { CHROME_UA, MOBILE_UA, netFetch } from "./http";
 import { fetchHtml } from "./fetchHtml";
-import { hostFromEmbed, DOOD_HOSTS_RE, STREAMWISH_HOSTS_RE, normalizeLuluEmbedUrl } from "./hosts";
+import { hostFromEmbed, BYSE_SHAPE_RE, DOOD_HOSTS_RE, STREAMWISH_HOSTS_RE, normalizeLuluEmbedUrl } from "./hosts";
 import { Env } from "./types";
 import {
   mediaflowExtractorUrl,
@@ -953,6 +953,28 @@ export async function addEmbedStreams(args: {
     }
     ext();
     return false;
+  }
+
+  // Byse tabs (including rotating Byse hostnames) must be resolved and
+  // played through the same Deno egress: their signed HLS token is ASN-bound.
+  // Deno /byse performs the challenge/attest/PoW flow and rewrites every
+  // playlist, key and segment through its /hls endpoint.
+  if (BYSE_SHAPE_RE.test(embed)) {
+    if (denoBase) {
+      const target = new URL("/byse", denoBase);
+      target.searchParams.set("url", embed);
+      add({
+        url: target.toString(),
+        name: label + " HLS",
+        title: "▶ byse — " + label,
+        behaviorHints: {
+          notWebReady: false,
+          filename: epSlug + ".m3u8",
+          bingeGroup: prefix + "-byse",
+        },
+      });
+    }
+    return true;
   }
 
   // Lulu's HLS resolver and every child request must use the same Worker
