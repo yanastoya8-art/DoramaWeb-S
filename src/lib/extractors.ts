@@ -836,14 +836,14 @@ export async function addEmbedStreams(args: {
         catch { /* keep direct response for final parse */ }
       }
       const mediaItems = findMediaUrls(html).slice(0, 8);
-      const inspectedItems = await Promise.all(mediaItems.map(async (media) => ({
-        ...media,
-        ...(media.isHls ? await inspectHlsMetadata(media.url, embed) : {}),
-      })));
-      const inspectedItems = await Promise.all(mediaItems.map(async (media) => ({
-        ...media,
-        ...(media.isHls ? await inspectHlsMetadata(media.url, embed) : {}),
-      })));
+      const inspectedItems = await Promise.all(mediaItems.map(async (media) => {
+        const playlistInfo = media.isHls ? await inspectHlsMetadata(media.url, embed) : { quality: "", audioLanguage: "" };
+        return {
+          ...media,
+          quality: playlistInfo.quality || media.quality || "",
+          audioLanguage: playlistInfo.audioLanguage || media.audioLanguage || "",
+        };
+      }));
       const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
       for (let index = 0; index < inspectedItems.length; index++) {
         const media = inspectedItems[index];
