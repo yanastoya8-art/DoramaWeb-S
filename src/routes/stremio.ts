@@ -107,21 +107,56 @@ async function isPlayableStream(stream: any): Promise<boolean> {
   const hls = /\.m3u8(?:$|[?#])/i.test(target) || /\.m3u8$/i.test(filename) || /\/byse(?:\?|$)/i.test(target);
   const mp4 = /\.mp4(?:$|[?#])/i.test(target) || /\.mp4$/i.test(filename) || /\/proxy\/mp4(?:\?|$)|\/mp4\?/i.test(target);
   if (!hls && !mp4) return false;
+
+  const probePlaylist = async (playlistUrl: string, depth = 0): Promise<boolean> => {
+    if (depth > 2) return false;
+    const response = await fetch(playlistUrl, {
+      headers: { Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) { await response.body?.cancel().catch(() => {}); return false; }
+    const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (contentType === "text/html" || contentType.includes("json")) { await response.body?.cancel().catch(() => {}); return false; }
+    const body = await response.text();
+    if (!/^\s*#EXTM3U(?:\s|$)/i.test(body)) return false;
+    const lines = body.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const variantIndex = lines.findIndex((line) => line.startsWith("#EXT-X-STREAM-INF"));
+    if (variantIndex >= 0) {
+      const variant = lines.slice(variantIndex + 1).find((line) => !line.startsWith("#"));
+      return variant ? probePlaylist(new URL(variant, playlistUrl).toString(), depth + 1) : false;
+    }
+    const segment = lines.find((line) => !line.startsWith("#"));
+    if (!segment) return false;
+    const segmentUrl = new URL(segment, playlistUrl).toString();
+    const segmentResponse = await fetch(segmentUrl, {
+      headers: { Range: "bytes=0-0", Accept: "*/*" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!segmentResponse.ok && segmentResponse.status !== 206) { await segmentResponse.body?.cancel().catch(() => {}); return false; }
+    const segmentType = (segmentResponse.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    const playable = segmentType !== "text/html" && !segmentType.includes("json");
+    await segmentResponse.body?.cancel().catch(() => {});
+    return playable;
+  };
+
   try {
+    if (hls) return await probePlaylist(target);
     const response = await fetch(target, {
       method: "GET",
-      headers: hls ? { Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8" } : { Range: "bytes=0-31", Accept: "video/mp4, application/octet-stream, */*;q=0.8" },
+      headers: { Range: "bytes=0-31", Accept: "video/mp4, application/octet-stream, */*;q=0.8" },
       redirect: "follow",
       signal: AbortSignal.timeout(6500),
     });
     if (!response.ok && response.status !== 206) { await response.body?.cancel().catch(() => {}); return false; }
     const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-    if (contentType === "text/html" || contentType.includes("json")) { await response.body?.cancel().catch(() => {}); return false; }
-    if (hls) return /^\s*#EXTM3U(?:\s|$)/i.test(await response.text());
     const playable = contentType === "video/mp4" || contentType === "application/octet-stream";
     await response.body?.cancel().catch(() => {});
     return playable;
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 
 /** /stream/{type}/{id}.json — validate actual media and omit unresolved providers. */
