@@ -50,6 +50,7 @@ jobs:
           if (!playableCandidates.length) throw new Error('No direct media candidates returned for My Demon S1E1');
 
           let playable = 0;
+          let luluPlayable = 0;
           const readPrefix = async (response, limit = 8192) => {
             if (!response.body) return new Uint8Array();
             const reader = response.body.getReader();
@@ -149,12 +150,20 @@ jobs:
               }
               console.log('Probe:', stream.name, new URL(stream.url).hostname, 'HTTP', initial.status, type,
                 ok ? 'MEDIA_SEGMENT_OK' : 'NOT_PLAYABLE', detail);
-              if (ok) playable++;
+              if (ok) {
+                playable++;
+                if (/lulu/i.test(stream.title || '')) luluPlayable++;
+              }
             } catch (e) {
               console.log('Probe failed:', stream.name, String(e).slice(0, 200));
             }
           }
           console.log('Verified playable media candidates:', playable, '/', playableCandidates.length);
+          console.log('Verified playable Lulu candidates:', luluPlayable);
+          if (!playableCandidates.some(s => /lulu/i.test(s.title || ''))) {
+            throw new Error('My Demon S1E1 did not return any Lulu candidates');
+          }
+          if (luluPlayable < 1) throw new Error('No Lulu candidate passed playlist and media-segment verification');
           // A single working provider must not make a mostly broken release green.
           const minimumPlayable = playableCandidates.length >= 4
             ? Math.ceil(playableCandidates.length * 0.5)
