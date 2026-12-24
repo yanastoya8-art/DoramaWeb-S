@@ -362,8 +362,12 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
   // resolver. A generic first-match scan can select a preview playlist or a
   // stale URL from an unrelated player script and then return an unusable 502.
   if (streamwishHost) {
-    const master = await extractStreamwish(embed, env);
+    const diagnostics: string[] = [];
+    const master = await extractStreamwish(embed, env, (message) => diagnostics.push(message));
     if (master && validPublicMediaUrl(master)) media = { url: master, isHls: true };
+    if (!media && diagnostics.length) {
+      console.error("[proxy:streamwish] resolution diagnostics", parsed.hostname, diagnostics.join(" | "));
+    }
   }
   if (!media && !streamwishHost) {
     try {
