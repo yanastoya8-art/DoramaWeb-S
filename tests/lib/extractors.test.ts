@@ -52,6 +52,17 @@ describe("extractors puros", () => {
     expect(findMediaUrls('quality:"1080p";"https://cdn.example/a.mp4";"https://cdn.example/b.mp4"').map(v => v.quality)).toEqual(["", ""]);
   });
 
+  it("reads provider-specific symbolic quality tags in HLS variants", () => {
+    const playlist = [
+      "#EXTM3U",
+      "#EXT-X-STREAM-INF:BANDWIDTH=2000000,QUALITY=hd",
+      "hd/index.m3u8",
+      "#EXT-X-STREAM-INF:BANDWIDTH=500000,QUALITY=sd",
+      "sd/index.m3u8",
+    ].join("\n");
+    expect(parseHlsMetadata(playlist)).toEqual({ quality: "720p", audioLanguage: "" });
+  });
+
   it("reads quality and audio language from the actual HLS master playlist", () => {
     const master = [
       "#EXTM3U",
