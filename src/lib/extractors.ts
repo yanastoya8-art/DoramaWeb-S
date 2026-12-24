@@ -333,8 +333,9 @@ export function streamMediaInfo(url: string, context = ""): { quality: string; a
   const rawQ = qualityField?.[1] || urlQuality?.[1] || "";
   const quality = rawQ ? rawQ + "p" : "";
   // Generic language/lang fields are intentionally ignored because they may be subtitles.
-  const audioField = context.match(/["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language)["']?\s*[:=]\s*["']?([a-zA-ZÀ-ÿ-]{2,24})/i)
-    || context.match(/(?:audio|dub(?:bed)?)\s*[:=]\s*["']?(spanish|español|castellano|latino|english|japanese|korean|chinese|portuguese|french|german|italian)\b/i);
+  const metadataText = url + " " + context;
+  const audioField = metadataText.match(/["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language)["']?\s*[:=]\s*["']?([a-zA-ZÀ-ÿ-]{2,24})/i)
+    || metadataText.match(/(?:audio|dub(?:bed)?)\s*[:=]\s*["']?(spanish|español|castellano|latino|english|japanese|korean|chinese|portuguese|french|german|italian)\b/i);
   const rawA = audioField?.[1]?.toLowerCase() || "";
   const audioLanguage = ({
     español: "Spanish", spanish: "Spanish", castellano: "Spanish", latino: "Spanish (Latino)",
