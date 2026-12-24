@@ -11,6 +11,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/deploy-cloudflare.yml"
+      - ".github/workflows/post-deployment-tests.yml"
 
 concurrency:
   group: stremio-doramas-cloudflare-deploy
