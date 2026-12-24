@@ -689,7 +689,7 @@ export async function addEmbedStreams(args: {
         },
       });
     }
-    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
     const workerTarget = new URL("/proxy/streamwish", workerBase);
     workerTarget.searchParams.set("url", embed);
     workerTarget.searchParams.set("format", "hls");
