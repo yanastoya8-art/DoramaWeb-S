@@ -283,7 +283,7 @@ class KisskhSource extends SourceBase {
           url: `${denoBase}/hls?u=${encodeURIComponent(url)}&r=${encodeURIComponent(
             "https://kisskh.co/"
           )}`,
-          name: "KissKH HLS",
+          name: `KissKH HLS${infoSuffix}`,
           title: `▶ KissKH — HLS${infoSuffix}`,
           behaviorHints: {
             notWebReady: false,
@@ -301,7 +301,7 @@ class KisskhSource extends SourceBase {
       } else {
         add({
           url,
-          name: "KissKH MP4",
+          name: `KissKH MP4${infoSuffix}`,
           title: `▶ KissKH — directo${infoSuffix}`,
           behaviorHints: {
             notWebReady: false,
