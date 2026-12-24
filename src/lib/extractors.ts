@@ -360,9 +360,9 @@ function normalizeAudioLanguage(value: unknown): string {
 /** Read only explicit provider fields. URL paths are not reliable evidence
  * for quality, and generic language fields can describe subtitle tracks. */
 export function streamMediaInfo(_url: string, context = ""): { quality: string; audioLanguage: string } {
-  const qualityField = context.match(/["']?(?:quality|resolution|videoQuality|video_quality|maxHeight|height)["']?\s*[:=]\s*["']?([^"',}\]]{1,32})/i)?.[1];
+  const qualityField = context.match(/["']?(?:quality|resolution|videoQuality|video_quality|maxHeight|height|video_resolution|videoResolution|res)["']?\s*[:=]\s*["']?([^"',}\]]{1,32})/i)?.[1];
   const quality = normalizeQuality(qualityField);
-  const audioField = context.match(/["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio)["']?\s*[:=]\s*(?:["']([^"']+)["']|\[([^\]]+)\])/i);
+  const audioField = context.match(/["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio_track|audioTrack|audio|lang|language)["']?\s*[:=]\s*(?:["']([^"']+)["']|\[([^\]]+)\])/i);
   const audioRaw = audioField?.[1] || audioField?.[2] || "";
   const audioValues = audioRaw.split(/[,|]/).map((v) => normalizeAudioLanguage(v.replace(/["']/g, "").trim())).filter(Boolean);
   return { quality, audioLanguage: [...new Set(audioValues)].join(" / ") };
@@ -529,7 +529,10 @@ export function findMediaUrls(html: string): { url: string; isHls: boolean; qual
     }
   }
   for (const match of source.matchAll(/https?:\/\/[^"'\s<>\\]+\.(?:m3u8|mp4)(?:\?[^"'\s<>\\]*)?/gi)) {
-    push(match[0], "");
+    const start = source.lastIndexOf("{", match.index);
+    const end = source.indexOf("}", match.index);
+    const context = start >= 0 && end > match.index && end - start < 1200 ? source.slice(start, end + 1) : source.slice(Math.max(0, match.index - 500), Math.min(source.length, match.index + 500));
+    push(match[0], context);
   }
   return results;
 }
@@ -920,7 +923,7 @@ export async function addEmbedStreams(args: {
         target.searchParams.set("ref", embed);
         add({
           url: target.toString(),
-          name: label + " " + (media.isHls ? "HLS" : "MP4"),
+          name: label + " " + (media.isHls ? "HLS" : "MP4") + infoLabel(media.quality || infoFromEmbed.quality, media.audioLanguage || infoFromEmbed.audioLanguage),
           title: "▶ " + hostFromEmbed(embed) + " — " + label + infoLabel(media.quality || infoFromEmbed.quality, media.audioLanguage || infoFromEmbed.audioLanguage),
           behaviorHints: {
             notWebReady: false,
