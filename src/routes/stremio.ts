@@ -108,7 +108,7 @@ export async function streamRoute(
   const streamM = url.pathname.match(STREAM_RE);
   if (!streamM) return null;
   const id = safeDecode(streamM[2]);
-  const cached = await cacheGet(`stream:v50:${id}`, env.STREAM_CACHE);
+  const cached = await cacheGet(`stream:v51:${id}`, env.STREAM_CACHE);
   if (cached) return json(cached);
   try {
     const { isDecoyUrl } = await import("../lib/extractors");
@@ -137,7 +137,7 @@ export async function streamRoute(
     // Caché solo con streams reales: un episodio que falló en todas las
     // fuentes no debe quedar 30 min "vacío" por un fallo transitorio.
     if (result.streams.length > 0)
-      await cacheSet(`stream:v50:${id}`, payload, TTL.stream, env.STREAM_CACHE);
+      await cacheSet(`stream:v51:${id}`, payload, TTL.stream, env.STREAM_CACHE);
     return json(payload);
   } catch (e) {
     return json({ streams: [] });
