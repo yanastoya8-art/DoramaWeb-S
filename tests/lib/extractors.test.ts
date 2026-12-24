@@ -74,6 +74,9 @@ describe("extractors puros", () => {
       if (url.includes("/pass_md5/hash123/dood123")) {
         return new Response("https://cdn.example/video~", { status: 200 });
       }
+      if (url.includes("cdn.example/video~")) {
+        return new Response("ftyp", { status: 206, headers: { "Content-Type": "video/mp4" } });
+      }
       return new Response("not found", { status: 404 });
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -107,6 +110,9 @@ describe("extractors puros", () => {
       if (url.includes("/pass_md5/hash123/dood123")) {
         return new Response("https://cdn.example/video~", { status: 200 });
       }
+      if (url.includes("cdn.example/video~")) {
+        return new Response("ftyp", { status: 206, headers: { "Content-Type": "video/mp4" } });
+      }
       return new Response("not found", { status: 404 });
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -132,7 +138,7 @@ describe("extractors puros", () => {
 
   it("keeps Abyss video-element media even when the URL has no file extension", async () => {
     const html = '<html><video src="https://cdn.abyss.example/token/stream?auth=abc"></video>' + "x".repeat(600) + "</html>";
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(html, { status: 200 })));
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).includes("cdn.abyss.example") ? new Response("ftyp", { status: 206, headers: { "Content-Type": "video/mp4" } }) : new Response(html, { status: 200 })));
     try {
       const streams: any[] = [];
       const handled = await addEmbedStreams({
@@ -154,7 +160,7 @@ describe("extractors puros", () => {
 
   it("resolves Abyss embeds into proxied HLS streams", async () => {
     const html = '<html><script>player.setup({sources:[{file:"https://cdn.example/abyss/master.m3u8",type:"application/x-mpegURL"}]});</script>' + "x".repeat(600) + "</html>";
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(html, { status: 200 })));
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).includes("master.m3u8") ? new Response("#EXTM3U\n#EXTINF:4,\nsegment.ts", { status: 200, headers: { "Content-Type": "application/vnd.apple.mpegurl" } }) : new Response(html, { status: 200 })));
     try {
       const streams: any[] = [];
       const handled = await addEmbedStreams({
@@ -175,6 +181,7 @@ describe("extractors puros", () => {
   });
 
   it("routes rotating Byse embed hosts through the ASN-stable Deno relay", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("#EXTM3U\n#EXTINF:4,\nsegment.ts", { status: 200, headers: { "Content-Type": "application/vnd.apple.mpegurl" } })));
     const streams: any[] = [];
     const embed = "https://bysevepoin.com/e/abcdef123456";
     const handled = await addEmbedStreams({
@@ -189,6 +196,7 @@ describe("extractors puros", () => {
     expect(streams).toHaveLength(1);
     expect(streams[0].url).toBe("https://relay.example/byse?url=" + encodeURIComponent(embed));
     expect(streams[0].title).toContain("byse");
+    vi.unstubAllGlobals();
   });
 
   it("isDecoyUrl detecta URLs de ejemplo y no marca CDNs reales", () => {
