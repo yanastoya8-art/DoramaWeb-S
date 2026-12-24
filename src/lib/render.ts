@@ -101,7 +101,7 @@ async function renderWithBrowserBindingLocked(
       try {
         const responseUrl = response.url();
         if (/^https:\/\//i.test(responseUrl) &&
-            /(\.m3u8(?:$|[?#])|cdn-tnmr|premilkyway|acek-cdn)/i.test(responseUrl)) {
+            /(\.m3u8(?:$|[?#])|cdn-tnmr|premilkyway|acek-cdn|cloudatacdn\.com|\.mp4(?:$|[?#]))/i.test(responseUrl)) {
           captured.add(responseUrl);
         }
       } catch { /* ignore opaque browser response */ }
