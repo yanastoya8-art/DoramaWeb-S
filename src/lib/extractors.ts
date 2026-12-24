@@ -286,6 +286,9 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
     )) add(match[1]);
     for (const match of unpacked.matchAll(/(?:https?:)?\/\/[^"'\s<>]+/gi)) add(match[0]);
 
+    // The explicit player fields (file/src/url/hls/playlist/sources) are
+    // collected before incidental script URLs above. Select a real playlist
+    // from that ordered set; never mistake an arbitrary CDN URL for a stream.
     const unique = [...new Set(candidates)];
     if (!unique.length) {
       console.error(
@@ -299,8 +302,13 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
       );
       return null;
     }
-    diagnostic("resolved " + unique.length + " CDN candidate(s)");
-    return unique[0];
+    const master = unique.find((value) => /\.m3u8(?:$|[?#])/i.test(value));
+    if (!master) {
+      diagnostic("player configuration contained no explicit HLS master playlist");
+      return null;
+    }
+    diagnostic("resolved " + unique.length + " CDN candidate(s); selected structured HLS master");
+    return master;
   } catch (error) {
     diagnostic("extractor threw: " + String(error).slice(0, 160));
     return null;

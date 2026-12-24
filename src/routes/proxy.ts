@@ -6,11 +6,11 @@ import { CHROME_UA, MOBILE_UA, netFetch } from "../lib/http";
 const EMBED_HOST_RE =
   /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|filemoon|earnvid|morencius|bysevepoin|abyss|odnoklassniki|ok\.ru|uqload|lulustream|luluvdo|luluvido|luluvid|lulu\.st|dood|do7go|playmogo|ds2play|dsvplay|mp4upload|hexload|savefiles|streamhls|pixeldrain|kisskh\.org|onetouchtv\.xyz|pandrama\.(?:vip|tv)|loklok/i;
 
-function proxyHeaders(referer: string) {
+function proxyHeaders(referer: string, desktop = false) {
   return {
     Referer: referer,
     Origin: new URL(referer).origin,
-    "User-Agent": MOBILE_UA,
+    "User-Agent": desktop ? CHROME_UA : MOBILE_UA,
   };
 }
 
@@ -45,6 +45,7 @@ function isPlaylistUrl(value: string): boolean {
 export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
   const m3u8Url = url.searchParams.get("url");
   const referer = url.searchParams.get("ref") || "https://doramasflix.in/";
+  const desktop = url.searchParams.get("ua") === "chrome";
   if (!m3u8Url) return new Response("Missing url", { status: 400 });
   try {
     const source = new URL(m3u8Url);
@@ -55,10 +56,11 @@ export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
       const target = new URL(`/proxy/${route}`, workerBase);
       target.searchParams.set("url", absoluteUrl);
       target.searchParams.set("ref", referer);
+      if (desktop) target.searchParams.set("ua", "chrome");
       return target.toString();
     };
     const requestHeaders = {
-      ...proxyHeaders(referer),
+      ...proxyHeaders(referer, desktop),
       Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, application/x-mpegurl, */*;q=0.8",
     };
     let r = await netFetch("direct", source.toString(), {
@@ -87,7 +89,7 @@ export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
         if (rootReferer !== referer) {
           r = await netFetch("direct", source.toString(), {
             headers: {
-              ...proxyHeaders(rootReferer),
+              ...proxyHeaders(rootReferer, desktop),
               Accept: requestHeaders.Accept,
               "User-Agent": CHROME_UA,
             },
@@ -165,11 +167,12 @@ export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
 export async function proxySeg(request: Request, url: URL): Promise<Response> {
   const segUrl = url.searchParams.get("url");
   const referer = url.searchParams.get("ref") || "https://doramasflix.in/";
+  const desktop = url.searchParams.get("ua") === "chrome";
   if (!segUrl) return new Response("Missing url", { status: 400 });
   try {
     const target = new URL(segUrl);
     if (!/^https?:$/.test(target.protocol)) return new Response("Invalid segment URL", { status: 400 });
-    const requestHeaders: Record<string, string> = proxyHeaders(referer);
+    const requestHeaders: Record<string, string> = { ...proxyHeaders(referer, desktop), Accept: "*/*" };
     const range = request.headers.get("Range");
     if (range) requestHeaders["Range"] = range;
     let r = await netFetch("direct", target.toString(), {
@@ -197,7 +200,7 @@ export async function proxySeg(request: Request, url: URL): Promise<Response> {
           const rootReferer = new URL(referer).origin + "/";
           if (rootReferer !== referer) {
             const rootHeaders: Record<string, string> = {
-              ...proxyHeaders(rootReferer),
+              ...proxyHeaders(rootReferer, desktop),
               "User-Agent": CHROME_UA,
               Accept: "*/*",
             };
@@ -398,6 +401,9 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
     const playlistUrl = new URL("/proxy/m3u8", request.url);
     playlistUrl.searchParams.set("url", media.url);
     playlistUrl.searchParams.set("ref", embed);
+    // Lulu's CDN expects a desktop browser identity across the complete HLS
+    // request graph. proxyM3u8 propagates this profile to variants and segments.
+    if (streamwishHost) playlistUrl.searchParams.set("ua", "chrome");
     return proxyM3u8(request, playlistUrl);
   }
   const mp4Url = new URL("/proxy/mp4", request.url);
