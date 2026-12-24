@@ -122,20 +122,33 @@ async function renderWithBrowserBindingLocked(
     if (opts.clickText?.length) {
       const selectedUrls = await page.evaluate(async (labels: string[]) => {
         const found: string[] = [];
+        const originalOpen = window.open;
+        window.open = ((url?: string | URL) => {
+          if (url) found.push(String(url));
+          return null;
+        }) as typeof window.open;
         const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-        for (const label of labels) {
-          const nodes = Array.from(document.querySelectorAll<HTMLElement>("button, a, [role='button'], .ypp-card, .ypp-src"));
-          const target = nodes.find((node) => (node.innerText || node.textContent || "").trim().toLowerCase().includes(label.toLowerCase()));
-          if (!target) continue;
-          target.setAttribute("target", "_self");
-          target.click();
-          await wait(900);
-          for (const el of Array.from(document.querySelectorAll<HTMLElement>("iframe[src], video[src], video source[src], [data-url], [data-link], [data-src]"))) {
-            for (const attr of ["src", "data-url", "data-link", "data-src"]) {
-              const value = el.getAttribute(attr);
-              if (value) found.push(value);
+        try {
+          for (const label of labels) {
+            const nodes = Array.from(document.querySelectorAll<HTMLElement>("button, a, [role='button'], div, span, li, .ypp-card, .ypp-src"));
+            const candidates = nodes
+              .filter((node) => (node.innerText || node.textContent || "").trim().toLowerCase().includes(label.toLowerCase()))
+              .sort((left, right) => (left.innerText || left.textContent || "").trim().length - (right.innerText || right.textContent || "").trim().length);
+            const target = candidates[0];
+            if (!target) continue;
+            target.setAttribute("target", "_self");
+            target.click();
+            await wait(1500);
+            for (const el of Array.from(document.querySelectorAll<HTMLElement>("iframe[src], video[src], video source[src], [data-url], [data-link], [data-src]"))) {
+              for (const attr of ["src", "data-url", "data-link", "data-src"]) {
+                const value = el.getAttribute(attr);
+                if (value) found.push(value);
+              }
             }
+            if (window.location.href) found.push(window.location.href);
           }
+        } finally {
+          window.open = originalOpen;
         }
         return found;
       }, opts.clickText);
