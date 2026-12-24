@@ -60,6 +60,42 @@ describe("extractors puros", () => {
     }
   });
 
+  it("recovers Dood pass_md5 bootstrap through a free HTML relay when direct fetch is incomplete", async () => {
+    const calls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("/e/dood123")) {
+        return new Response("<html>" + "x".repeat(650) + "</html>", { status: 200 });
+      }
+      if (url.includes("allorigins.win")) {
+        return new Response("<script>var x='\\\\/pass_md5\\\\/hash123\\\\/dood123';</script>" + "x".repeat(650), { status: 200 });
+      }
+      if (url.includes("/pass_md5/hash123/dood123")) {
+        return new Response("https://cdn.example/video~", { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const streams: any[] = [];
+      const handled = await addEmbedStreams({
+        embed: "https://playmogo.com/e/dood123",
+        epSlug: "purple-dahlia-1x3",
+        label: "DoramaExpress",
+        prefix: "dexpress",
+        denoBase: "https://relay.example",
+        add: (stream) => streams.push(stream),
+      });
+      expect(handled).toBe(true);
+      expect(streams).toHaveLength(1);
+      expect(streams[0].url).toContain("/proxy/mp4?url=");
+      expect(calls.some((url) => url.includes("allorigins.win"))).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("uses the successful Dood pass_md5 response body without refetching it", async () => {
     const calls: string[] = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
