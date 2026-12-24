@@ -569,13 +569,13 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
     }
     let ct = r.headers.get("Content-Type") || "";
     const path = u.pathname.toLowerCase();
-    const isPlaylistHint = /\\.m3u8$/i.test(path) || /mpegurl/i.test(ct);
+    const isPlaylistHint = /\.m3u8$/i.test(path) || /mpegurl/i.test(ct);
     if (isPlaylistHint) {
       let body = await r.text();
       // Lulu/CDN edges sometimes return an HLS playlist from an extensionless
       // endpoint or with application/octet-stream. If a hinted playlist is
       // actually an anti-bot page, retry once with the desktop browser UA.
-      if (!body.trimStart().replace(/^\\uFEFF/, "").startsWith("#EXTM3U") && !usedChrome) {
+      if (!body.trimStart().replace(/^\uFEFF/, "").startsWith("#EXTM3U") && !usedChrome) {
         logErr("hls", `non-HLS response to mobile UA; retrying with Chrome: ${u.hostname}`);
         r = await fetch(rawUrl, { method, headers: tryHeaders(CHROME_UA), signal: AbortSignal.timeout(20000) });
         usedChrome = true;
@@ -586,11 +586,11 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
         logErr("hls", `Chrome retry FAIL ${u.pathname} → ${r.status} (${ms(t0)})`);
         return new Response(`upstream ${r.status}`, { status: r.status, headers: { "Access-Control-Allow-Origin": "*" } });
       }
-      if (!body.trimStart().replace(/^\\uFEFF/, "").startsWith("#EXTM3U")) {
-        logErr("hls", `non-HLS response from ${u.hostname}: ${body.slice(0, 100).replace(/\\s+/g, " ")}`);
+      if (!body.trimStart().replace(/^\uFEFF/, "").startsWith("#EXTM3U")) {
+        logErr("hls", `non-HLS response from ${u.hostname}: ${body.slice(0, 100).replace(/\s+/g, " ")}`);
         return new Response("Upstream playlist URL returned non-HLS content", { status: 415, headers: { "Access-Control-Allow-Origin": "*" } });
       }
-      log("hls", `playlist ${u.pathname} → ${r.status}, ${body.split("\\n").length} líneas (${ms(t0)})`);
+      log("hls", `playlist ${u.pathname} → ${r.status}, ${body.split("\n").length} líneas (${ms(t0)})`);
       return cors(rewriteM3u8(body, r.url || rawUrl, selfBase, referer || STREAMHLS_REFERER), {
         headers: { "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8", "Cache-Control": "no-cache" },
       });
@@ -605,7 +605,7 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
       const first = await reader.read();
       const decoder = new TextDecoder();
       const prefix = first.value ? decoder.decode(first.value, { stream: !first.done }) : "";
-      if (prefix.trimStart().replace(/^\\uFEFF/, "").startsWith("#EXTM3U")) {
+      if (prefix.trimStart().replace(/^\uFEFF/, "").startsWith("#EXTM3U")) {
         let body = prefix;
         while (true) {
           const part = await reader.read();
@@ -613,7 +613,7 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
           body += decoder.decode(part.value, { stream: true });
         }
         body += decoder.decode();
-        log("hls", `playlist (content-sniffed) ${u.pathname} → ${r.status}, ${body.split("\\n").length} líneas (${ms(t0)})`);
+        log("hls", `playlist (content-sniffed) ${u.pathname} → ${r.status}, ${body.split("\n").length} líneas (${ms(t0)})`);
         return cors(rewriteM3u8(body, r.url || rawUrl, selfBase, referer || STREAMHLS_REFERER), {
           headers: { "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8", "Cache-Control": "no-cache" },
         });
@@ -635,7 +635,7 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
         cancel(reason) { return reader.cancel(reason); },
       });
       const headers = new Headers({
-        "Content-Type": ct || (/\\.(?:key|bin)$/i.test(path) ? "application/octet-stream" : "video/mp2t"),
+        "Content-Type": ct || (/\.(?:key|bin)$/i.test(path) ? "application/octet-stream" : "video/mp2t"),
         "Cache-Control": "no-store",
         "Accept-Ranges": r.headers.get("Accept-Ranges") || "bytes",
         "Access-Control-Allow-Headers": "Range, Origin, Accept",
