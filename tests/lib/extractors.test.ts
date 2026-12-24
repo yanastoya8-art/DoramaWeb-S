@@ -373,40 +373,29 @@ describe("extractors puros", () => {
 });
 
 describe("DoramaExpress provider tabs", () => {
-  it("extracts real DoramaExpress data-url buttons for Byse, Dood and Abyss", () => {
+  it("extracts only OK.ru and Pixeldrain tabs", () => {
     const html = `
-      <button class="ypp-card ypp-src is-free" data-name="Byse" data-type="iframe" data-url="https://bysevepoin.com/e/abcdef123456" data-yan-act="pick-src"></button>
-      <button class="ypp-card ypp-src is-free" data-name="Abyss" data-type="iframe" data-url="https://abyss.to/e/xyz123" data-yan-act="pick-src"></button>
-      <button class="ypp-card ypp-src is-free" data-name="Doodstream" data-type="iframe" data-url="https://playmogo.com/e/dood123" data-yan-act="pick-src"></button>
-    `;
-    const embeds = extractDoramaExpressEmbeds(html);
-    expect(embeds).toHaveLength(3);
-    expect(embeds.some((url) => url.includes("bysevepoin.com"))).toBe(true);
-    expect(embeds.some((url) => url.includes("abyss.to"))).toBe(true);
-    expect(embeds.some((url) => url.includes("playmogo.com"))).toBe(true);
-  });
-
-  it("collects lazy data-embed-url and data-server-url provider tabs", () => {
-    const html = `
-      <section class="server-tab" data-name="Doodstream" data-embed-url="https://doodstream.com/e/dood123"></section>
-      <div class="server-option" data-name="Abyss" data-server-url="https://abyss.to/e/xyz123"></div>
+      <button class="ypp-card ypp-src" data-name="OK.ru" data-url="https://ok.ru/videoembed/123"></button>
+      <button class="ypp-card ypp-src" data-name="Pixeldrain" data-url="https://pixeldrain.com/u/abc123"></button>
+      <button class="ypp-card ypp-src" data-name="Byse" data-url="https://bysevepoin.com/e/abcdef123456"></button>
+      <button class="ypp-card ypp-src" data-name="Abyss" data-url="https://abyss.to/e/xyz123"></button>
+      <button class="ypp-card ypp-src" data-name="Doodstream" data-url="https://playmogo.com/e/dood123"></button>
     `;
     const embeds = extractDoramaExpressEmbeds(html);
     expect(embeds).toHaveLength(2);
-    expect(embeds.some((url) => url.includes("doodstream.com"))).toBe(true);
-    expect(embeds.some((url) => url.includes("abyss.to"))).toBe(true);
+    expect(embeds.some((url) => url.includes("ok.ru"))).toBe(true);
+    expect(embeds.some((url) => url.includes("pixeldrain.com"))).toBe(true);
+    expect(embeds.some((url) => /byse|abyss|playmogo/.test(url))).toBe(false);
   });
-  it("collects Byse, Abyss and DoodStreams tabs together", () => {
+
+  it("ignores disabled lazy provider tabs without resolving their URLs", () => {
     const html = `
-      <iframe class="player server" src="https://bysevepoin.com/e/abcdef123456"></iframe>
-      <iframe class="player server" data-src="https://abyss.to/e/xyz123"></iframe>
-      <iframe class="player server" src="https://doodstream.com/e/dood123"></iframe>
+      <section class="server-tab" data-name="Doodstream" data-embed-url="https://doodstream.com/e/dood123"></section>
+      <div class="server-option" data-name="Abyss" data-server-url="https://abyss.to/e/xyz123"></div>
+      <section class="server-tab" data-name="Pixeldrain" data-embed-url="https://pixeldrain.com/u/abc123"></section>
     `;
     const embeds = extractDoramaExpressEmbeds(html);
-    expect(embeds).toHaveLength(3);
-    expect(embeds.some((url) => url.includes("bysevepoin.com"))).toBe(true);
-    expect(embeds.some((url) => url.includes("abyss.to"))).toBe(true);
-    expect(embeds.some((url) => url.includes("doodstream.com"))).toBe(true);
+    expect(embeds).toHaveLength(1);
+    expect(embeds[0]).toContain("pixeldrain.com");
   });
 });
-
