@@ -108,22 +108,22 @@ export async function streamRoute(
   const streamM = url.pathname.match(STREAM_RE);
   if (!streamM) return null;
   const id = safeDecode(streamM[2]);
-  const cached = await cacheGet(`stream:v58:${id}`, env.STREAM_CACHE);
+  const cached = await cacheGet(`stream:v59:${id}`, env.STREAM_CACHE);
   if (cached) return json(cached);
   try {
     const { isDecoyUrl } = await import("../lib/extractors");
     const result = await getStreams(id, env);
+    // Do not infer media type from the public URL path: provider relay URLs
+    // (Byse, Dood, Abyss, Lulu and StreamWish) intentionally hide the final
+    // .m3u8/.mp4 behind /proxy/* routes or signed query strings. The source
+    // extractors already resolve these to playable relays; only reject known
+    // decoy/embed URLs here. A path-extension allowlist silently erased every
+    // valid proxied stream.
     result.streams = result.streams.filter(
-      (st: { url?: string; externalUrl?: string; behaviorHints?: { filename?: string } }) => {
-        if (typeof st.url !== "string" || !/^https?:\/\//i.test(st.url) || isDecoyUrl(st.url)) return false;
-        try {
-          const parsed = new URL(st.url);
-          const path = parsed.pathname.toLowerCase();
-          const filename = String(st.behaviorHints?.filename || "").toLowerCase();
-          return /\.(?:m3u8|mp4)$/.test(path) || /\.(?:m3u8|mp4)$/.test(filename) ||
-            /\/(?:byse|hls|mp4|proxy\/(?:m3u8|mp4|streamwish))$/.test(path);
-        } catch { return false; }
-      }
+      (st: { url?: string }) =>
+        typeof st.url === "string" &&
+        /^https?:\\/\\//i.test(st.url) &&
+        !isDecoyUrl(st.url)
     );
     // Strip provider-supplied quality/audio-language decorations from
     // both visible Stremio fields. Keep the actual provider/source names.
@@ -144,7 +144,7 @@ export async function streamRoute(
     // Caché solo con streams reales: un episodio que falló en todas las
     // fuentes no debe quedar 30 min "vacío" por un fallo transitorio.
     if (result.streams.length > 0)
-      await cacheSet(`stream:v58:${id}`, payload, 120, env.STREAM_CACHE);
+      await cacheSet(`stream:v59:${id}`, payload, 120, env.STREAM_CACHE);
     return json(payload);
   } catch (e) {
     return json({ streams: [] });
