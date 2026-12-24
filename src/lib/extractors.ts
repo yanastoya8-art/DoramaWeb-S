@@ -328,18 +328,23 @@ function mediaFromSourcesArray(source: string): { url: string; isHls: boolean; q
 }
 
 export function streamMediaInfo(url: string, context = ""): { quality: string; audioLanguage: string } {
-  const text = url + " " + context;
-  const q = text.match(/(?:^|[^0-9])(2160|1440|1080|720|576|480|360)p(?:[^0-9]|$)/i)
-    || text.match(/(?:^|[^a-z0-9])(4k|uhd|fhd|hd|sd)(?:[^a-z0-9]|$)/i);
-  const rawQ = q?.[1]?.toLowerCase() || "";
-  const quality = /^\d/.test(rawQ) ? rawQ + "p" : ({ "4k": "2160p", uhd: "2160p", fhd: "1080p", hd: "720p", sd: "480p" } as Record<string,string>)[rawQ] || "";
-  const audio = context.match(/(?:audio[_ -]?(?:language|lang)|(?:language|lang)[_ -]?audio|dub(?:bed)?[_ -]?language)\s*[=:\"']+\s*(?:\[?\"?)(spanish|español|castellano|latino|english|japanese|korean|chinese|portuguese|french|german|italian|es|en|ja|ko|zh|pt|fr|de|it)\b/i)
-    || context.match(/(?:audio|dub)\s*[:=]\s*(spanish|español|castellano|latino|english|japanese|korean|chinese|portuguese|french|german|italian)\b/i);
-  const rawA = audio?.[1]?.toLowerCase() || "";
-  const audioLanguage = ({ español: "Spanish", spanish: "Spanish", castellano: "Spanish", latino: "Spanish (Latino)", english: "English", japanese: "Japanese", korean: "Korean", chinese: "Chinese", portuguese: "Portuguese", french: "French", german: "German", italian: "Italian", es: "Spanish", en: "English", ja: "Japanese", ko: "Korean", zh: "Chinese", pt: "Portuguese", fr: "French", de: "German", it: "Italian" } as Record<string,string>)[rawA] || "";
+  const qualityField = context.match(/["']?(?:quality|resolution|videoQuality|video_quality|maxHeight|height)["']?\s*[:=]\s*["']?(2160|1440|1080|720|576|480|360)(?:p)?\b/i);
+  const urlQuality = url.match(/(?:^|[^0-9])(2160|1440|1080|720|576|480|360)p(?:[^0-9]|$)/i);
+  const rawQ = qualityField?.[1] || urlQuality?.[1] || "";
+  const quality = rawQ ? rawQ + "p" : "";
+  // Generic language/lang fields are intentionally ignored because they may be subtitles.
+  const audioField = context.match(/["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language)["']?\s*[:=]\s*["']?([a-zA-ZÀ-ÿ-]{2,24})/i)
+    || context.match(/(?:audio|dub(?:bed)?)\s*[:=]\s*["']?(spanish|español|castellano|latino|english|japanese|korean|chinese|portuguese|french|german|italian)\b/i);
+  const rawA = audioField?.[1]?.toLowerCase() || "";
+  const audioLanguage = ({
+    español: "Spanish", spanish: "Spanish", castellano: "Spanish", latino: "Spanish (Latino)",
+    english: "English", japanese: "Japanese", korean: "Korean", chinese: "Chinese",
+    portuguese: "Portuguese", french: "French", german: "German", italian: "Italian",
+    es: "Spanish", en: "English", ja: "Japanese", ko: "Korean", zh: "Chinese",
+    pt: "Portuguese", fr: "French", de: "German", it: "Italian"
+  } as Record<string, string>)[rawA] || "";
   return { quality, audioLanguage };
 }
-
 export function findMediaUrl(html: string): { url: string; isHls: boolean; quality?: string; audioLanguage?: string } | null {
   // OK.ru serializes player configuration as HTML-escaped JSON. Decode
   // entities before scanning so the URL match ends at its closing quote.
@@ -384,6 +389,34 @@ export function findMediaUrl(html: string): { url: string; isHls: boolean; quali
   );
   if (mp4) return { url: mp4, isHls: false, ...streamMediaInfo(mp4, source) };
   return null;
+}
+
+export function findMediaUrls(html: string): { url: string; isHls: boolean; quality?: string; audioLanguage?: string }[] {
+  const source = decodeHtmlEntitiesForMedia(html);
+  const results: { url: string; isHls: boolean; quality?: string; audioLanguage?: string }[] = [];
+  const seen = new Set<string>();
+  const push = (url: string, context: string) => {
+    if (!/^https?:\/\//i.test(url) || isDecoyUrl(url) || seen.has(url)) return;
+    const isHls = /\.m3u8(?:$|[?#])/i.test(url);
+    const isMp4 = /\.mp4(?:$|[?#])/i.test(url);
+    if (!isHls && !isMp4) return;
+    seen.add(url);
+    results.push({ url, isHls, ...streamMediaInfo(url, context) });
+  };
+  const sourcesMatch = source.match(/["']?sources["']?\s*[:=]\s*(\[[\s\S]*?\])(?=\s*[,;)}]|$)/i);
+  if (sourcesMatch) {
+    for (const object of sourcesMatch[1].matchAll(/\{([^{}]*)\}/g)) {
+      const body = object[1];
+      const url = body.match(/["']?(?:file|src|url)["']?\s*:\s*["']([^"']+)["']/i)?.[1];
+      if (url) push(url, body);
+    }
+  }
+  for (const match of source.matchAll(/https?:\/\/[^"'\s<>\\]+\.(?:m3u8|mp4)(?:\?[^"'\s<>\\]*)?/gi)) {
+    const start = Math.max(0, (match.index || 0) - 320);
+    const end = Math.min(source.length, (match.index || 0) + match[0].length + 320);
+    push(match[0], source.slice(start, end));
+  }
+  return results;
 }
 
 // ─── clasificación de embeds compartida por las fuentes ─────────────────────
@@ -744,21 +777,22 @@ export async function addEmbedStreams(args: {
         try { html = await fetchHtml(embed, env, { allowShort: true }); }
         catch { /* keep direct response for final parse */ }
       }
-      const media = findMediaUrl(html);
-      if (media) {
-    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
+      const mediaItems = findMediaUrls(html).slice(0, 8);
+      const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+      for (let index = 0; index < mediaItems.length; index++) {
+        const media = mediaItems[index];
         const route = media.isHls ? "/proxy/m3u8" : "/proxy/mp4";
         const target = new URL(route, workerBase);
         target.searchParams.set("url", media.url);
         target.searchParams.set("ref", embed);
         add({
           url: target.toString(),
-          name: `${label} ${media.isHls ? "HLS" : "MP4"}`,
-          title: `▶ ${hostFromEmbed(embed)} — ${label}${infoLabel(media.quality, media.audioLanguage)}`,
+          name: label + " " + (media.isHls ? "HLS" : "MP4"),
+          title: "▶ " + hostFromEmbed(embed) + " — " + label + infoLabel(media.quality, media.audioLanguage),
           behaviorHints: {
             notWebReady: false,
-            filename: `${epSlug}.${media.isHls ? "m3u8" : "mp4"}`,
-            bingeGroup: `${prefix}-generic-${media.isHls ? "hls" : "mp4"}`,
+            filename: epSlug + "." + (media.isHls ? "m3u8" : "mp4"),
+            bingeGroup: prefix + "-generic-" + (media.isHls ? "hls" : "mp4") + "-" + (index + 1),
           },
         });
       }
