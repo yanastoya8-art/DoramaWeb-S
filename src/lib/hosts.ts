@@ -17,7 +17,7 @@ export const STREAMWISH_HOSTS_RE =
 export function normalizeLuluEmbedUrl(rawUrl: string): string {
   try {
     const parsed = new URL(rawUrl);
-    const host = parsed.hostname.toLowerCase().replace(/^www\\./, "");
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
     if (new Set([
       "luluvdo.com",
       "luluvido.com",
