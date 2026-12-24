@@ -180,7 +180,7 @@ describe("streamRoute", () => {
     const { env } = envWithKv();
     mockedGetStreams.mockResolvedValueOnce({
       streams: [
-        { url: "https://cdn.example/real.m3u8", name: "Real", title: "▶ Provider [1080p · Audio: Spanish]" },
+        { url: "https://cdn.example/real.m3u8", name: "Real", title: "▶ Provider" },
         { externalUrl: "https://test-videos.co.uk/decoy.mp4", name: "Decoy" },
       ],
       sources: [
@@ -195,7 +195,7 @@ describe("streamRoute", () => {
     const payload = (await res!.json()) as any;
     expect(mockedGetStreams).toHaveBeenCalledWith("dlat:foo-1x1", env);
     expect(payload.streams).toEqual([
-      { url: "https://cdn.example/real.m3u8", name: "Real", title: "▶ Provider [1080p · Audio: Spanish]" },
+      { url: "https://cdn.example/real.m3u8", name: "Real", title: "▶ Provider" },
     ]);
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
     expect(kv.store.has("stream:v45:dlat:foo-1x1")).toBe(true);
