@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   decodeEmbedUrl,
+  findMediaUrls,
+  streamMediaInfo,
   findMediaUrl,
   isDecoyUrl,
 } from "../../src/lib/extractors";
@@ -34,6 +36,15 @@ describe("extractors puros", () => {
     expect(decodeEmbedUrl(`https://emb.example/e/header.${payload}.sig`)).toBe(
       link
     );
+  });
+
+  it("extracts all OK.ru variants and only trusted metadata", () => {
+    const okru = '&quot;ondemand&quot;:[&quot;https://vd680.okcdn.ru/path/video_720p.mp4&quot;,&quot;https://vd680.okcdn.ru/path/video_1080p.mp4&quot;]';
+    const variants = findMediaUrls(okru);
+    expect(variants.map((v) => v.quality)).toEqual(["720p", "1080p"]);
+    expect(streamMediaInfo("https://cdn.example/video.mp4", 'subtitleLanguage:"Spanish"')).toEqual({ quality: "", audioLanguage: "" });
+    expect(streamMediaInfo("https://cdn.example/video.mp4", 'audioLanguage:"Spanish"')).toEqual({ quality: "", audioLanguage: "Spanish" });
+    expect(streamMediaInfo("https://cdn.example/video.mp4", 'height:1080')).toEqual({ quality: "1080p", audioLanguage: "" });
   });
 
   it("findMediaUrl encuentra HLS y MP4 y salta señuelos", () => {
