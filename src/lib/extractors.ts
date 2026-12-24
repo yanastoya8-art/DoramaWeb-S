@@ -1312,6 +1312,19 @@ export async function addEmbedStreams(args: {
         try { html = await fetchHtml(embed, env, { allowShort: true }); }
         catch { /* keep direct response for final parse */ }
       }
+      // Abyss embeds often initialize their actual source only after the
+      // player iframe has loaded. Use the already-configured browser binding
+      // as a free fallback; never publish the embed shell itself.
+      if (/abyss/i.test(embed) && !findMediaUrl(html) && env) {
+        try {
+          const rendered = await renderPageDiagnostic(embed, env, {
+            wait: "load",
+            waitForSelector: "video[src], video source[src], iframe[src]",
+            timeoutMs: 18000,
+          });
+          if (rendered.html && findMediaUrl(rendered.html)) html = rendered.html;
+        } catch { /* unresolved Abyss player is omitted */ }
+      }
       const mediaItems = findMediaUrls(html).slice(0, 8);
       // Some Abyss player versions expose a signed URL directly on a video
       // or source element without a .mp4/.m3u8 suffix. Keep that real media
