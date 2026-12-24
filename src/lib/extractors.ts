@@ -379,6 +379,15 @@ export function parseHlsMetadata(playlist: string): { quality: string; audioLang
     const name = attrs.match(/(?:^|,)NAME="([^"]+)"/i)?.[1];
     const namedHeight = name?.match(/(?:^|[^0-9])(2160|1440|1080|720|576|480|360)p?(?:$|[^0-9])/i)?.[1];
     if (namedHeight) heights.push(Number(namedHeight));
+    // Some providers (notably OK.ru) include a symbolic QUALITY attribute
+    // even when a client-facing label is absent.
+    const providerQuality = attrs.match(/(?:^|,)QUALITY=([^,]+)/i)?.[1]?.replace(/["']/g, "").toLowerCase();
+    const qualityHeight: Record<string, number> = {
+      "4k": 2160, uhd: 2160, "2160p": 2160, "1440p": 1440,
+      "1080p": 1080, fhd: 1080, "fullhd": 1080, "720p": 720,
+      hd: 720, "576p": 576, "480p": 480, sd: 480, "360p": 360,
+    };
+    if (providerQuality && qualityHeight[providerQuality]) heights.push(qualityHeight[providerQuality]);
   }
   const maxHeight = heights.length ? Math.max(...heights) : 0;
   const quality = maxHeight ? (maxHeight >= 2160 ? "2160p" : maxHeight >= 1440 ? "1440p" : maxHeight >= 1080 ? "1080p" : maxHeight >= 720 ? "720p" : maxHeight >= 576 ? "576p" : maxHeight >= 480 ? "480p" : "360p") : "";
@@ -426,6 +435,10 @@ export async function inspectHlsMetadata(url: string, referer: string): Promise<
     {
       "User-Agent": CHROME_UA,
       Referer: origin + "/",
+      Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
+    },
+    {
+      "User-Agent": CHROME_UA,
       Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
     },
   ];
