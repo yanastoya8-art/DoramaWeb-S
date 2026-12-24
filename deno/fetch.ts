@@ -556,21 +556,37 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
     return headers;
   };
   try {
+    let usedChrome = false;
     let r = await fetch(rawUrl, { method, headers: tryHeaders(MOBILE_UA), signal: AbortSignal.timeout(20000) });
     if (!r.ok && r.status !== 206) {
       logErr("hls", `UA móvil → ${r.status}, reintento con Chrome: ${u.hostname}`);
       r = await fetch(rawUrl, { method, headers: tryHeaders(CHROME_UA), signal: AbortSignal.timeout(20000) });
+      usedChrome = true;
     }
     if (!r.ok && r.status !== 206) {
       logErr("hls", `FAIL ${u.pathname} → ${r.status} (${ms(t0)})`);
       return new Response(`upstream ${r.status}`, { status: r.status, headers: { "Access-Control-Allow-Origin": "*" } });
     }
-    const ct = r.headers.get("Content-Type") || "";
+    let ct = r.headers.get("Content-Type") || "";
     const path = u.pathname.toLowerCase();
-    const isPlaylist = /\.m3u8$/i.test(path) || /mpegurl/i.test(ct);
+    const isPlaylist = /\\.m3u8$/i.test(path) || /mpegurl/i.test(ct);
     if (isPlaylist) {
-      const body = await r.text();
+      let body = await r.text();
+      // Some Lulu CDN edges return HTTP 200 anti-bot HTML to mobile clients.
+      // Retry once with Chrome even though the HTTP status itself is successful.
+      if (!body.trimStart().startsWith("#EXTM3U") && !usedChrome) {
+        logErr("hls", `non-HLS response to mobile UA; retrying with Chrome: ${u.hostname}`);
+        r = await fetch(rawUrl, { method, headers: tryHeaders(CHROME_UA), signal: AbortSignal.timeout(20000) });
+        usedChrome = true;
+        ct = r.headers.get("Content-Type") || "";
+        if (r.ok || r.status === 206) body = await r.text();
+      }
+      if (!r.ok && r.status !== 206) {
+        logErr("hls", `Chrome retry FAIL ${u.pathname} → ${r.status} (${ms(t0)})`);
+        return new Response(`upstream ${r.status}`, { status: r.status, headers: { "Access-Control-Allow-Origin": "*" } });
+      }
       if (!body.trimStart().startsWith("#EXTM3U")) {
+        logErr("hls", `non-HLS response from ${u.hostname}: ${body.slice(0, 100).replace(/\\s+/g, " ")}`);
         return new Response("Upstream playlist URL returned non-HLS content", { status: 415, headers: { "Access-Control-Allow-Origin": "*" } });
       }
       log("hls", `playlist ${u.pathname} → ${r.status}, ${body.split("\n").length} líneas (${ms(t0)})`);
