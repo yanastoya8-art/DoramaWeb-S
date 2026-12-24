@@ -1,6 +1,5 @@
 import { CHROME_UA, MOBILE_UA, netFetch } from "./http";
 import { fetchHtml } from "./fetchHtml";
-import { renderPage } from "./render";
 import { hostFromEmbed, DOOD_HOSTS_RE, STREAMWISH_HOSTS_RE } from "./hosts";
 import { Env } from "./types";
 import {
@@ -465,34 +464,53 @@ export async function addEmbedStreams(args: {
   // relative-URL and header behavior differed from the working Worker path.
   if (STREAMWISH_HOSTS_RE.test(embed)) {
     const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
-    const isLulu = /lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(embed);
+    const isLulu = /lulustream|luluvdo|luluvido|luluvid|lulu\\.st/i.test(embed);
     const title = isLulu ? "lulu" : "streamwish";
-    let renderedMedia: { url: string; isHls: boolean } | null = null;
+    let media: { url: string; isHls: boolean } | null = null;
     try {
-      const staticHtml = await fetchHtml(embed, env, { allowShort: true });
-      renderedMedia = findMediaUrl(staticHtml);
-    } catch { /* browser rendering is the fallback */ }
-    if (!renderedMedia && env) {
+      const html = await fetchHtml(embed, env, {
+        allowShort: true,
+        requireMatch: (page) => !!findMediaUrl(page),
+      });
+      media = findMediaUrl(html);
+    } catch { /* try the host-specific static extractor below */ }
+    if (!media && !isLulu) {
       try {
-        const rendered = await renderPage(embed, env, {
-          referer: embed,
-          wait: "networkidle2",
-          timeoutMs: 15000,
-        });
-        renderedMedia = findMediaUrl(rendered || "");
-      } catch { /* keep the existing provider resolvers as fallback */ }
+        const master = await extractStreamwish(embed);
+        if (master) media = { url: master, isHls: true };
+      } catch { /* unavailable or expired embed */ }
     }
-    // Use the Worker resolver; the linked Deno Deploy project is not accepting new deployments.
-    add({
-      url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}&format=hls${renderedMedia?.isHls ? `&media=${encodeURIComponent(renderedMedia.url)}` : ""}`,
-      name: `${label} HLS`,
-      title: `▶ ${title} — ${label} [Worker]`,
-      behaviorHints: {
-        notWebReady: false,
-        filename: `${epSlug}.m3u8`,
-        bingeGroup: `${prefix}-streamwish-worker`,
-      },
-    });
+    if (media?.isHls) {
+      const target = new URL("/proxy/streamwish", workerBase);
+      target.searchParams.set("url", embed);
+      target.searchParams.set("format", "hls");
+      target.searchParams.set("media", media.url);
+      add({
+        url: target.toString(),
+        name: label + " HLS",
+        title: "▶ " + title + " — " + label + " [Worker]",
+        behaviorHints: {
+          notWebReady: false,
+          filename: epSlug + ".m3u8",
+          bingeGroup: prefix + "-streamwish-worker",
+        },
+      });
+    } else if (media && !media.isHls) {
+      const target = new URL("/proxy/mp4", workerBase);
+      target.searchParams.set("url", media.url);
+      target.searchParams.set("ref", embed);
+      add({
+        url: target.toString(),
+        name: label + " MP4",
+        title: "▶ " + title + " — " + label + " [Worker]",
+        behaviorHints: {
+          notWebReady: false,
+          filename: epSlug + ".mp4",
+          bingeGroup: prefix + "-streamwish-worker",
+        },
+      });
+    }
+    // Never advertise a browser shell, deleted embed, or unresolved player as a stream.
     return true;
   }
 
@@ -645,36 +663,31 @@ export async function addEmbedStreams(args: {
   // Morencius signs the CDN playlist during embed resolution. Keep extraction
   // and playlist/segment playback on the Deno relay's stable egress.
   if (/morencius/i.test(embed)) {
-    let renderedMedia: { url: string; isHls: boolean } | null = null;
+    let media: { url: string; isHls: boolean } | null = null;
     try {
-      const staticHtml = await fetchHtml(embed, env, { allowShort: true });
-      renderedMedia = findMediaUrl(staticHtml);
-    } catch { /* browser rendering is the fallback */ }
-    if (!renderedMedia && env && denoBase) {
-      try {
-        const rendered = await renderPage(embed, env, {
-          referer: embed,
-          wait: "networkidle2",
-          timeoutMs: 15000,
-        });
-        renderedMedia = findMediaUrl(rendered || "");
-      } catch { /* use the Deno-side resolver as fallback */ }
+      const html = await fetchHtml(embed, env, {
+        allowShort: true,
+        requireMatch: (page) => !!findMediaUrl(page),
+      });
+      media = findMediaUrl(html);
+    } catch { /* do not publish an embed shell as a playable stream */ }
+    if (media?.isHls) {
+      const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
+      const target = new URL("/proxy/streamwish", workerBase);
+      target.searchParams.set("url", embed);
+      target.searchParams.set("format", "hls");
+      target.searchParams.set("media", media.url);
+      add({
+        url: target.toString(),
+        name: label + " HLS",
+        title: "▶ morencius — " + label + " [Worker]",
+        behaviorHints: {
+          notWebReady: false,
+          filename: epSlug + ".m3u8",
+          bingeGroup: prefix + "-morencius-worker",
+        },
+      });
     }
-    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
-    const workerTarget = new URL("/proxy/streamwish", workerBase);
-    workerTarget.searchParams.set("url", embed);
-    workerTarget.searchParams.set("format", "hls");
-    if (renderedMedia?.isHls) workerTarget.searchParams.set("media", renderedMedia.url);
-    add({
-      url: workerTarget.toString(),
-      name: label + " HLS",
-      title: "▶ morencius — " + label + " [Worker]",
-      behaviorHints: {
-        notWebReady: false,
-        filename: epSlug + ".m3u8",
-        bingeGroup: prefix + "-morencius-worker",
-      },
-    });
     return true;
   }
 
