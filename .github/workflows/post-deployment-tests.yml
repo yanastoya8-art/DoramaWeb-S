@@ -53,6 +53,17 @@ jobs:
           if (!Array.isArray(result.streams)) throw new Error('Live Lulu probe stream endpoint has no streams array');
 
           const playableCandidates = result.streams.filter(s => typeof s.url === 'string' && /^https?:\/\//i.test(s.url));
+          // Also verify a second live Lulu alias (luluvido.com) from a current
+          // Spanish-labeled upload, not just the lulustream.com mirror.
+          const secondProbeId = 'yandi:ep:the-remarried-empress-1x1';
+          const secondCacheKey = 'stream:v45:series:' + secondProbeId;
+          await get('/cache-clear?key=' + encodeURIComponent(secondCacheKey));
+          const secondResult = await get('/stream/series/' + encodeURIComponent(secondProbeId) + '.json');
+          const secondLulu = secondResult.streams?.find(s =>
+            /lulu/i.test(s.title || '') && /ijklbqafo5c5/i.test(new URL(s.url).searchParams.get('url') || '')
+          );
+          if (!secondLulu) throw new Error('Second live luluvido.com candidate was not returned by the source');
+          playableCandidates.push(secondLulu);
           console.log('Health:', JSON.stringify(health));
           console.log('My Demon metadata:', episode.id, '| episodes:', detail.meta.videos.length);
           console.log('Live Lulu probe episode:', probeEpisodeId, '| streams:', result.streams.length, '| direct candidates:', playableCandidates.length);
