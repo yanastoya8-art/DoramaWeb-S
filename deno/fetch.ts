@@ -300,6 +300,7 @@ async function handleStreamwish(embedUrl: string, selfBase: string, suppliedMast
     return jsonError("host not allowed", 403);
   }
   let master = suppliedMaster;
+  let masterCandidates: string[] = suppliedMaster ? [suppliedMaster] : [];
   if (master) {
     try {
       const media = new URL(master);
@@ -310,9 +311,9 @@ async function handleStreamwish(embedUrl: string, selfBase: string, suppliedMast
   } else {
     const resolved = await resolveStreamwish(embedUrl);
     if (resolved?.embedUrl) embedUrl = resolved.embedUrl;
-    const candidates = resolved?.urls || [];
-    if (!candidates.length) return jsonError("could not resolve streamwish embed", 502);
-    master = candidates[0];
+    masterCandidates = resolved?.urls || [];
+    if (!masterCandidates.length) return jsonError("could not resolve streamwish embed", 502);
+    master = masterCandidates[0];
     // Candidate validation is performed below with the same Referer and
     // Chrome profile used for the actual playlist request.
   }
@@ -354,13 +355,8 @@ async function handleStreamwish(embedUrl: string, selfBase: string, suppliedMast
         "Accept": "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
       },
     ];
-    const resolved = suppliedMaster ? null : await resolveStreamwish(embedUrl);
-    const candidates = suppliedMaster ? [master] : (resolved?.urls || []);
+    const candidates = masterCandidates;
     if (!candidates.length) return jsonError("could not resolve streamwish embed", 502);
-    if (resolved?.embedUrl) {
-      // The exact final embed URL is the Referer required by the provider.
-      // Keep it unchanged for the master, variants, keys and media segments.
-    }
     let masterRes: Response | null = null;
     let body = "";
     let selectedMaster = "";
