@@ -242,11 +242,14 @@ async function isLuluUploadUnavailable(embedUrl: string, env?: Env): Promise<boo
       return "unknown";
     };
 
-    let status = await check(parsed.origin, embed);
-    if (status === "unknown" && /(^|\.)(?:lulustream\.com|luluvid\.com|luluvdo\.com|luluvido\.com|lulu\.st)$/i.test(parsed.hostname)) {
-      const canonical = new URL(embed);
-      canonical.hostname = "luplaylu.com";
-      status = await check(canonical.origin, canonical.toString());
+    // Probe Lulu's canonical edge first. Alias hosts often answer HTTP 530
+    // or serve a stale player shell even when the upload has been deleted;
+    // the canonical /dl endpoint is the authoritative availability signal.
+    const canonical = new URL(embed);
+    canonical.hostname = "luplaylu.com";
+    let status = await check(canonical.origin, canonical.toString());
+    if (status === "unknown" && parsed.hostname !== canonical.hostname) {
+      status = await check(parsed.origin, embed);
     }
     if (status === "dead") {
       await env.STREAM_CACHE.put(cacheKey, "dead", { expirationTtl: 6 * 60 * 60 });
