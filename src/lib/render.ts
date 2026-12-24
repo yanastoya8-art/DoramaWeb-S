@@ -91,7 +91,8 @@ export async function renderPageDiagnostic(
   }
   const timeoutMs = opts.timeoutMs ?? 20000;
 
-  // Prefer the already-configured Cloudflare Browser Rendering binding. This
+  // Prefer the already-configured Cloudflare Browser Rendering binding. Lulu embed
+  // resolution depends on this real browser path when direct egress is challenged. This
   // works without an account API token and executes the embed's player JS.
   if (env.BROWSER) {
     const rendered = await renderWithBrowserBinding(url, env, { ...opts, timeoutMs });
