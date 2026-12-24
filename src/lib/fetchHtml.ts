@@ -105,8 +105,11 @@ export async function fetchHtml(
         return html;
       } catch (e) {
         if (isAnySiteNotFound(e) || !opts?.requireMatch) throw e;
-        // A 200 challenge/player shell is not useful when the caller requires
-        // a media URL; continue through the remaining fetch strategies.
+        // Challenge hosts (including Lulu) are deliberately fail-fast:
+        // do not fan the same request out to public CORS proxies or invoke
+        // Browser Rendering a second time. Those retries amplify rate limits
+        // and rarely turn a short anti-bot shell into player configuration.
+        throw new Error(`Challenge host did not return matching player HTML: ${host}`);
       }
     }
 
