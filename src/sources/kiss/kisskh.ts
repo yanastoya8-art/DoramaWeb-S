@@ -2,7 +2,7 @@ import { Env } from "../../lib/types";
 import { kisskhKkeyFn } from "../../vendor/kisskh/kisskhKey";
 import { fetchHtml } from "../../lib/fetchHtml";
 import { cleanTitle } from "../../lib/html";
-import { addEmbedStreams, streamMediaInfo, inspectHlsMetadata } from "../../lib/extractors";
+import { addEmbedStreams } from "../../lib/extractors";
 import { denoBaseFromEnv } from "../../lib/hosts";
 import { makeStreamDeduper } from "../../lib/streams";
 import { SourceBase, SourceCard, SourceEpisode } from "../base";
@@ -283,8 +283,8 @@ class KisskhSource extends SourceBase {
           url: `${denoBase}/hls?u=${encodeURIComponent(url)}&r=${encodeURIComponent(
             "https://kisskh.co/"
           )}`,
-          name: `KissKH HLS${infoSuffix}`,
-          title: `▶ KissKH — HLS${infoSuffix}`,
+          name: `KissKH HLS`,
+          title: `▶ KissKH — HLS`,
           behaviorHints: {
             notWebReady: false,
             filename: `${epId}.m3u8`,
@@ -295,14 +295,14 @@ class KisskhSource extends SourceBase {
       } else if (isHls) {
         add({
           externalUrl: url,
-          name: `KissKH 🌐${infoSuffix}`,
-          title: `🌐 HLS — KissKH${infoSuffix}`,
+          name: `KissKH 🌐`,
+          title: `🌐 HLS — KissKH`,
         });
       } else {
         add({
           url,
-          name: `KissKH MP4${infoSuffix}`,
-          title: `▶ KissKH — directo${infoSuffix}`,
+          name: `KissKH MP4`,
+          title: `▶ KissKH — directo`,
           behaviorHints: {
             notWebReady: false,
             filename: `${epId}.mp4`,
