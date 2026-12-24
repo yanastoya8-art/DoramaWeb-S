@@ -64,7 +64,13 @@ describe("extractors puros", () => {
       "#EXT-X-STREAM-INF:BANDWIDTH=500000,QUALITY=sd",
       "sd/index.m3u8",
     ].join("\n");
-    expect(parseHlsMetadata(playlist)).toEqual({ quality: "720p", audioLanguage: "" });
+    // Mixed adaptive renditions must not be reported as one fixed quality.
+    expect(parseHlsMetadata(playlist)).toEqual({ quality: "", audioLanguage: "" });
+    expect(parseHlsMetadata([
+      "#EXTM3U",
+      "#EXT-X-STREAM-INF:BANDWIDTH=2000000,QUALITY=hd",
+      "hd/index.m3u8",
+    ].join("\\n"))).toEqual({ quality: "720p", audioLanguage: "" });
   });
 
   it("reads quality and audio language from the actual HLS master playlist", () => {
@@ -78,7 +84,9 @@ describe("extractors puros", () => {
       "1080/index.m3u8",
       '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Spanish",LANGUAGE="es"',
     ].join("\n");
-    expect(parseHlsMetadata(master)).toEqual({ quality: "1080p", audioLanguage: "Spanish / English" });
+    // The master advertises both 720p and 1080p; the player may select
+    // either rendition, so the add-on must not claim a fixed 1080p stream.
+    expect(parseHlsMetadata(master)).toEqual({ quality: "", audioLanguage: "Spanish / English" });
   });
 
   it("findMediaUrl encuentra HLS y MP4 y salta señuelos", () => {
