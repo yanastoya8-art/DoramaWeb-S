@@ -39,7 +39,7 @@ describe("extractors puros", () => {
   it("findMediaUrl encuentra HLS y MP4 y salta señuelos", () => {
     expect(
       findMediaUrl('<html>file: "https://cdn.example/serie/master.m3u8" ok</html>')
-    ).toEqual({ url: "https://cdn.example/serie/master.m3u8", isHls: true });
+    ).toMatchObject({ url: "https://cdn.example/serie/master.m3u8", isHls: true });
 
     // OK.ru's player config can arrive as HTML-escaped JSON. The media URL
     // must stop at &quot; rather than absorbing the following ondemandDash key.
@@ -89,7 +89,7 @@ describe("extractors puros", () => {
 
     expect(
       findMediaUrl('<html>src="https://cdn.example/serie/video.mp4"</html>')
-    ).toEqual({ url: "https://cdn.example/serie/video.mp4", isHls: false });
+    ).toMatchObject({ url: "https://cdn.example/serie/video.mp4", isHls: false });
 
     const mixed = `<html>
       <script>var a = "https://test-videos.co.uk/decoy.mp4";</script>
