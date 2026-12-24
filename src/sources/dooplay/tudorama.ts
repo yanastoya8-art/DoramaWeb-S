@@ -74,7 +74,7 @@ class TudoramaSource extends SourceBase {
     const postId = html.match(/data-id=["'](\d+)["']/i)?.[1];
     const nonce = html.match(/data-nonce=["']([a-z0-9]+)["']/i)?.[1];
 
-    let serverItems: { url: string; name: string; type: string }[] = [];
+    let serverItems: { url: string; name: string; type: string; metadata?: string }[] = [];
 
     if (postId && nonce) {
       try {
@@ -102,6 +102,7 @@ class TudoramaSource extends SourceBase {
               url: item.url || item.link || "",
               name: item.name || item.server || "server",
               type: item.type || "embed",
+              metadata: JSON.stringify(item),
             }));
           }
         }
@@ -146,8 +147,12 @@ class TudoramaSource extends SourceBase {
     );
 
     hostByName.clear();
+    hostMetadata.clear();
     for (const item of resolvedEmbeds) {
-      if (item.embedUrl) hostByName.set(item.embedUrl, item.name);
+      if (item.embedUrl) {
+        hostByName.set(item.embedUrl, item.name);
+        if (item.metadata) hostMetadata.set(item.embedUrl, item.metadata);
+      }
     }
     return resolvedEmbeds.map((item) => item.embedUrl).filter(Boolean);
   }
@@ -155,6 +160,9 @@ class TudoramaSource extends SourceBase {
   // hostFallback del título external: nombre del server tema corvus.
   protected override hostFor(embed: string): string | undefined {
     return hostByName.get(embed);
+  }
+  protected override metadataFor(embed: string): string | undefined {
+    return hostMetadata.get(embed);
   }
 
   // ── Catálogo ──
@@ -387,5 +395,6 @@ class TudoramaSource extends SourceBase {
 // (la firma de extractEmbeds/hostFor es por-embed; el nombre se conoce solo
 // dentro del AJAX del episodio).
 const hostByName = new Map<string, string>();
+const hostMetadata = new Map<string, string>();
 
 export const tudoramaSource = new TudoramaSource();
