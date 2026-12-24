@@ -183,7 +183,7 @@ function unpackPacker(source: string): string | null {
 
 // Resolve a StreamWish /e/ embed to its HLS master (token bound to this Deno IP).
 async function resolveStreamwish(embedUrl: string): Promise<string | null> {
-  const embed = embedUrl.replace(/\/(?:f|d|v)\/([a-z0-9-]+)/i, "/e/$1");
+  const embed = embedUrl.replace(/^https?:\/\/(?:www\.)?(?:luluvdo|luluvido)\.com(?=\/)/i, "https://luluvid.com").replace(/\/(?:f|d|v)\/([a-z0-9-]+)/i, "/e/$1");
   let parsedEmbed: URL;
   try { parsedEmbed = new URL(embed); } catch { return null; }
   const origin = parsedEmbed.origin;
@@ -308,7 +308,7 @@ async function handleStreamwish(embedUrl: string, selfBase: string, suppliedMast
   } catch {
     return jsonError("invalid resolved media url", 400);
   }
-  const hlsReferer = embedUrl.replace(/^https?:\\/\\/(?:www\\.)?(?:luluvdo|luluvido)\\.com(?=\\/)/i, "https://luluvid.com");
+  const hlsReferer = embedUrl.replace(/^https?:\/\/(?:www\.)?(?:luluvdo|luluvido)\.com(?=\/)/i, "https://luluvid.com");
   const embedOrigin = new URL(hlsReferer).origin;
   const t0 = performance.now();
   try {
