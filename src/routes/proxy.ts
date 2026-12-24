@@ -316,15 +316,17 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
   // it against unrelated hosts (OK.ru, Filemoon, Morencius, Abyss, Uqload)
   // can misread unrelated page scripts as a StreamWish playlist.
   const streamwishHost = /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(parsed.hostname);
-  if (streamwishHost) {
+  // Inspect the complete player configuration before using the legacy
+  // StreamWish-only HLS shortcut. Some mirrors expose both a preview HLS URL
+  // and the actual progressive MP4; preferring the first .m3u8 match labels
+  // the wrong asset as the episode and causes Stremio decoder failures.
+  try {
+    const html = await fetchHtml(embed, env, { allowShort: true });
+    media = findMediaUrl(html);
+  } catch { /* try the host-specific resolver below */ }
+  if (!media && streamwishHost) {
     const master = await extractStreamwish(embed);
     if (master) media = { url: master, isHls: true };
-  }
-  if (!media) {
-    try {
-      const html = await fetchHtml(embed, env, { allowShort: true });
-      media = findMediaUrl(html);
-    } catch { /* extraction failed; return a clean 502 */ }
   }
   if (!media) return new Response("Could not resolve a direct media URL from this embed", { status: 502 });
   const resolvedFormat = media.isHls || isPlaylistUrl(media.url) ? "hls" : "mp4";
