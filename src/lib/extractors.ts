@@ -412,8 +412,6 @@ export function findMediaUrls(html: string): { url: string; isHls: boolean; qual
     }
   }
   for (const match of source.matchAll(/https?:\/\/[^"'\s<>\\]+\.(?:m3u8|mp4)(?:\?[^"'\s<>\\]*)?/gi)) {
-    const start = Math.max(0, (match.index || 0) - 320);
-    const end = Math.min(source.length, (match.index || 0) + match[0].length + 320);
     push(match[0], "");
   }
   return results;
