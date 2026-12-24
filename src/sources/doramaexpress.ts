@@ -85,7 +85,7 @@ class DoramaExpressSource extends SourceBase {
   protected parseCards(html: string): SourceCard[] {
     const out: SourceCard[] = [];
     const seen = new Set<string>();
-    for (const m of html.matchAll(/<a\b[^>]*href=["'](?:https?:\/\/doramaexpress\.com)?\/serie\/([a-z0-9-]+)\/?["'][^>]*>([\s\S]{0,1600}?)<\/a>/gi)) {
+    for (const m of html.matchAll(/<(?:iframe|a|div|li|button|source|article|section|span)\b[^>]*href=["'](?:https?:\/\/doramaexpress\.com)?\/serie\/([a-z0-9-]+)\/?["'][^>]*>([\s\S]{0,1600}?)<\/a>/gi)) {
       const slug = m[1];
       if (!slug || seen.has(slug)) continue;
       seen.add(slug);
