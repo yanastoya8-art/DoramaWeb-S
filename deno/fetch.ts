@@ -197,12 +197,19 @@ async function resolveStreamwish(embedUrl: string): Promise<string | null> {
       return null;
     }
     const html = await r.text();
-    const unpacked = unpackPacker(html) || html;
-    const packed = unpacked !== html;
-    const mHls = unpacked.match(/"hls\d*"\s*:\s*"(https?:\/\/[^"]+\.m3u8[^"]*)"/);
-    const mFile = mHls ? null : unpacked.match(/file\s*:\s*"(https?:\/\/[^"]+\.m3u8[^"]*)"/);
-    const mAny = (mHls || mFile) ? null : unpacked.match(/https?:\/\/[^"'\\ ]+\.m3u8[^"'\\ ]*/);
-    const m = mHls || mFile || mAny;
+    const decoded = html
+      .replace(/&amp;/gi, "&")
+      .replace(/\\u0026/gi, "&")
+      .replace(/\\u002f/gi, "/")
+      .replace(/\\\//g, "/");
+    const unpacked = unpackPacker(decoded) || decoded;
+    const packed = unpacked !== decoded;
+    const sources = unpacked.match(/["']?sources["']?\s*[:=]\s*(\[[\s\S]*?\])/i)?.[1] || "";
+    const fromSources = sources.match(/["']?(?:file|src|url)["']?\s*:\s*["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i);
+    const mHls = unpacked.match(/["']hls\d*["']\s*:\s*["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i);
+    const mFile = mHls ? null : unpacked.match(/["']?file["']?\s*:\s*["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i);
+    const mAny = (fromSources || mHls || mFile) ? null : unpacked.match(/https?:\/\/[^"'\\\s]+\.m3u8[^"'\\\s]*/i);
+    const m = fromSources || mHls || mFile || mAny;
     if (!m) {
       logErr("streamwish", `resolve FAIL: sin m3u8 en el html (packed=${packed}) ${trunc(html, 300)}`);
       return null;
