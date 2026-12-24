@@ -72,43 +72,48 @@ class DoramaExpressSource extends SourceBase {
     }));
   }
 
+/** Extract every supported server tab from a DoramaExpress episode page.
+ * Some player options are lazy-loaded in data attributes; others only appear
+ * as escaped URLs in inline player configuration. Keep all known server
+ * families rather than stopping at the first selected tab. */
+export function extractDoramaExpressEmbeds(html: string): string[] {
+  const found = new Set<string>();
+  const add = (raw: string) => {
+    const value = decodeEntities((raw || "").trim()).replace(/\\\\\//g, "/");
+    if (!value) return;
+    let url = value;
+    if (url.startsWith("//")) url = `https:${url}`;
+    if (!/^https?:\\/\\//i.test(url)) return;
+    try {
+      const parsed = new URL(url);
+      if (parsed.hostname === "doramaexpress.com" || parsed.hostname.endsWith(".doramaexpress.com")) return;
+      if (!/(earnvid|morencius|filemoon|byse|playmogo|ok[.]ru|odnoklassniki|abyss|dood|do7go|lulu|uqload|streamwish|mixdrop|savefiles|streamhls)/i.test(parsed.hostname)) return;
+      if (/\\.(?:png|jpe?g|webp|gif|css|js)(?:$|\\?)/i.test(parsed.pathname)) return;
+      found.add(parsed.toString());
+    } catch {
+      // Ignore malformed player URLs.
+    }
+  };
+
+  // Standard iframes plus lazy iframe attributes used by player tabs.
+  for (const m of html.matchAll(/<(?:iframe|a|div|li|button)\\b[^>]*(?:src|data-src|data-url|data-link|href)=[\"']([^\"']+)[\"'][^>]*>/gi)) {
+    const tag = m[0];
+    const value = m[1];
+    if (/iframe|player|server|host|tab|option|ypp-src|pick-src/i.test(tag)) add(value);
+  }
+  for (const m of html.matchAll(/data-player=[\"']([^\"']+)[\"']/gi)) add(m[1]);
+  // Player providers may be serialized in scripts as escaped absolute URLs.
+  const normalizedHtml = html.replace(/\\\\\\//g, "/");
+  for (const m of normalizedHtml.matchAll(/https?:\\/\\/[^\\\"'\\s<>]+/gi)) add(m[0]);
+  return [...found];
+}
+
   protected async extractEmbeds(
     html: string,
     _slug: string,
     _env?: Env
   ): Promise<string[]> {
-    const found = new Set<string>();
-    const add = (raw: string) => {
-      const value = decodeEntities((raw || "").trim()).replace(/\\\//g, "/");
-      if (!value) return;
-      let url = value;
-      if (url.startsWith("//")) url = `https:${url}`;
-      if (!/^https?:\/\//i.test(url)) return;
-      try {
-        const parsed = new URL(url);
-        if (parsed.hostname === "doramaexpress.com" || parsed.hostname.endsWith(".doramaexpress.com")) return;
-        if (!/(earnvid|morencius|filemoon|bysevepoin|playmogo|ok[.]ru|odnoklassniki|abyss|dood|lulu|uqload|streamwish|mixdrop|savefiles|streamhls)/i.test(parsed.hostname)) return;
-        if (/\.(?:png|jpe?g|webp|gif|css|js)(?:$|\?)/i.test(parsed.pathname)) return;
-        found.add(parsed.toString());
-      } catch {
-        // Ignore malformed player URLs.
-      }
-    };
-
-    // Standard iframes plus lazy iframe attributes used by player tabs.
-    for (const m of html.matchAll(/<(?:iframe|a|div|li|button)\b[^>]*(?:src|data-src|data-url|data-link|href)=["']([^"']+)["'][^>]*>/gi)) {
-      const tag = m[0];
-      const value = m[1];
-      if (/iframe|player|server|host|tab|option|ypp-src|pick-src/i.test(tag)) add(value);
-    }
-    // Some themes put the embed URL in a data-player attribute.
-    for (const m of html.matchAll(/data-player=["']([^"']+)["']/gi)) add(m[1]);
-    // Player providers are sometimes serialized inside inline scripts as
-    // escaped URLs (https:\\/\\/host/...). Scan those too, but keep only
-    // the known video-host families to avoid collecting analytics links.
-    const normalizedHtml = html.replace(/\\\//g, "/");
-    for (const m of normalizedHtml.matchAll(/https?:\/\/[^"'\s<>]+/gi)) add(m[0]);
-    return [...found];
+    return extractDoramaExpressEmbeds(html);
   }
 
 
