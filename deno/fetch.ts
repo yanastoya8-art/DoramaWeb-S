@@ -396,6 +396,80 @@ function rewriteM3u8(text: string, sourceUrl: string, selfBase: string, referer:
   }).join("\n");
 }
 
+// GET /morencius?url=<embed> → resolve and proxy HLS on the same Deno egress.
+async function handleMorencius(embedUrl: string, selfBase: string): Promise<Response> {
+  let embed: URL;
+  try { embed = new URL(embedUrl); }
+  catch { return jsonError("invalid embed url", 400); }
+  if (!/(^|\.)morencius\.com$/i.test(embed.hostname)) return jsonError("host not allowed", 403);
+  const referer = embed.toString();
+  const origin = embed.origin;
+  const t0 = performance.now();
+  try {
+    const page = await fetch(referer, {
+      headers: {
+        "User-Agent": CHROME_UA,
+        "Referer": referer,
+        "Origin": origin,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      },
+      redirect: "follow",
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!page.ok) {
+      logErr("morencius", "embed " + page.status + " (" + ms(t0) + ")");
+      return jsonError("embed upstream " + page.status, 502);
+    }
+    const html = (await page.text())
+      .replace(/&amp;/gi, "&")
+      .replace(/&quot;|&#34;|&#x22;/gi, '"')
+      .replace(/&#x2f;|&#47;/gi, "/")
+      .replace(/\\u0026/gi, "&")
+      .replace(/\\u002f/gi, "/")
+      .replace(/\\\//g, "/");
+    const unpacked = unpackPacker(html) || html;
+    const sourceArray = unpacked.match(/["']?sources["']?\s*[:=]\s*(\[[\s\S]*?\])/i)?.[1] || "";
+    const fromArray = sourceArray.match(/["']?(?:file|src|url)["']?\s*:\s*["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i)?.[1];
+    const master = fromArray || unpacked.match(/https?:\/\/[^"'\\\s<>]+\.m3u8[^"'\\\s<>]*/i)?.[0];
+    if (!master) {
+      logErr("morencius", "no HLS URL in embed HTML (" + ms(t0) + ")");
+      return jsonError("could not resolve Morencius HLS URL", 502);
+    }
+    // Keep extraction and master fetch on the same Deno egress. The signed
+    // CDN URL may be rejected if another provider relay fetches it later.
+    const playlist = await fetch(master, {
+      headers: {
+        "User-Agent": CHROME_UA,
+        "Referer": referer,
+        "Origin": origin,
+        "Accept": "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
+      },
+      redirect: "follow",
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!playlist.ok) {
+      logErr("morencius", "master " + playlist.status + " (" + ms(t0) + ")");
+      return jsonError("master upstream " + playlist.status, 502);
+    }
+    const body = await playlist.text();
+    if (!body.trimStart().startsWith("#EXTM3U")) {
+      return new Response("Morencius master was not an HLS playlist", {
+        status: 415, headers: { "Access-Control-Allow-Origin": "*" },
+      });
+    }
+    log("morencius", "master resolved " + new URL(master).hostname + ", " + body.length + "B (" + ms(t0) + ")");
+    return cors(rewriteM3u8(body, playlist.url || master, selfBase, referer), {
+      headers: {
+        "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8",
+        "Cache-Control": "no-cache",
+      },
+    });
+  } catch (e) {
+    logErr("morencius", "THROW " + errText(e) + " (" + ms(t0) + ")");
+    return jsonError(String(e), 502);
+  }
+}
+
 // GET /savefiles?code=... → resolve + serve the rewritten master playlist.
 async function handleSavefiles(code: string, selfBase: string): Promise<Response> {
   if (!/^[a-z0-9]{6,}$/i.test(code)) {
@@ -513,6 +587,9 @@ async function handler(req: Request): Promise<Response> {
   if (url.pathname === "/streamwish") {
     return handleStreamwish((url.searchParams.get("url") || "").trim(), selfBase);
   }
+  if (url.pathname === "/morencius") {
+    return handleMorencius((url.searchParams.get("url") || "").trim(), selfBase);
+  }
   if (url.pathname === "/byse") {
     const H: ByseHelpers = { cors, jsonError, rewriteM3u8, log, logErr, ms, errText, trunc };
     return handleByse((url.searchParams.get("url") || "").trim(), selfBase, H);
@@ -529,7 +606,7 @@ async function handler(req: Request): Promise<Response> {
   }
   const target = url.searchParams.get("url");
   if (!target) {
-    return cors(JSON.stringify({ ok: true, usage: "/fetch?url=… | /savefiles?code=… | /streamwish?url=… | /byse?url=… | /hls?u=…&r=… | /mp4?url=…" }), {
+    return cors(JSON.stringify({ ok: true, usage: "/fetch?url=… | /savefiles?code=… | /streamwish?url=… | /morencius?url=… | /byse?url=… | /hls?u=…&r=… | /mp4?url=…" }), {
       headers: { "Content-Type": "application/json" },
     });
   }
