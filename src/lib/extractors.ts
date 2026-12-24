@@ -329,12 +329,12 @@ function mediaFromSourcesArray(source: string): { url: string; isHls: boolean; q
 
 function normalizeQuality(value: unknown): string {
   const raw = String(value ?? "").trim().toLowerCase().replace(/[_-]+/g, " ");
-  const numeric = raw.match(/(?:^|\\D)(2160|1440|1080|720|576|480|360)p?(?:\\D|$)/)?.[1];
+  const numeric = raw.match(/(?:^|\D)(2160|1440|1080|720|576|480|360)p?(?:\D|$)/)?.[1];
   if (numeric) return numeric + "p";
-  if (/\\b(?:4k|uhd)\\b/.test(raw)) return "2160p";
-  if (/\\b(?:full hd|fhd)\\b/.test(raw)) return "1080p";
-  if (/\\bhd\\b/.test(raw)) return "720p";
-  if (/\\bsd\\b/.test(raw)) return "480p";
+  if (/\b(?:4k|uhd)\b/.test(raw)) return "2160p";
+  if (/\b(?:full hd|fhd)\b/.test(raw)) return "1080p";
+  if (/\bhd\b/.test(raw)) return "720p";
+  if (/\bsd\b/.test(raw)) return "480p";
   return "";
 }
 
@@ -360,9 +360,9 @@ function normalizeAudioLanguage(value: unknown): string {
 /** Read only explicit provider fields. URL paths are not reliable evidence
  * for quality, and generic language fields can describe subtitle tracks. */
 export function streamMediaInfo(_url: string, context = ""): { quality: string; audioLanguage: string } {
-  const qualityField = context.match(/["']?(?:quality|resolution|videoQuality|video_quality|maxHeight|height)["']?\\s*[:=]\\s*["']?([^"',}\\]]{1,32})/i)?.[1];
+  const qualityField = context.match(/["']?(?:quality|resolution|videoQuality|video_quality|maxHeight|height)["']?\s*[:=]\s*["']?([^"',}\]]{1,32})/i)?.[1];
   const quality = normalizeQuality(qualityField);
-  const audioField = context.match(/["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio)["']?\\s*[:=]\\s*(?:["']([^"']+)["']|\\[([^\\]]+)\\])/i);
+  const audioField = context.match(/["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio)["']?\s*[:=]\s*(?:["']([^"']+)["']|\[([^\]]+)\])/i);
   const audioRaw = audioField?.[1] || audioField?.[2] || "";
   const audioValues = audioRaw.split(/[,|]/).map((v) => normalizeAudioLanguage(v.replace(/["']/g, "").trim())).filter(Boolean);
   return { quality, audioLanguage: [...new Set(audioValues)].join(" / ") };
