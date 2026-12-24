@@ -38,7 +38,7 @@ export function extractDoramaExpressEmbeds(html: string): string[] {
   };
 
   // Read every URL-bearing attribute independently; lazy tabs use different attrs.
-  for (const tagMatch of html.matchAll(/<(?:iframe|a|div|li|button|source)\b[^>]*>/gi)) {
+  for (const tagMatch of html.matchAll(/<(?:iframe|a|div|li|button|source|article|section|span)\b[^>]*>/gi)) {
     const tag = tagMatch[0];
     const label = [
       tag.match(/\bdata-(?:name|server|provider|label)=['"]([^'"]+)['"]/i)?.[1],
@@ -47,7 +47,7 @@ export function extractDoramaExpressEmbeds(html: string): string[] {
     ].filter(Boolean).join(" ");
     const isTab = /iframe|player|server|host|tab|option|ypp-src|pick-src|dood|abyss/i.test(tag + " " + label);
     if (!isTab) continue;
-    for (const attr of tag.matchAll(/\b(?:src|data-src|data-url|data-link|data-embed|data-iframe|data-player|href)=['"]([^'"]+)['"]/gi)) add(attr[1]);
+    for (const attr of tag.matchAll(/\b(?:src|data-src|data-url|data-link|data-embed|data-embed-url|data-server-url|data-iframe|data-iframe-src|data-player|data-player-url|href)=['"]([^'"]+)['"]/gi)) add(attr[1]);
   }
 
   // Also inspect script/config JSON, including escaped and percent-encoded URLs.
