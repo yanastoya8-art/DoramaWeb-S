@@ -410,6 +410,14 @@ export async function addEmbedStreams(args: {
   // Unsupported or unresolved providers are omitted from Stremio's player list.
   const ext = () => {};
 
+  // Providers confirmed unplayable in live Stremio tests are deliberately
+  // suppressed. Do not expose their browser-only embed pages as stream URLs.
+  // This is a provider-level denylist, independent of the catalog source.
+  if (/morencius|lulustream|luluvdo|luluvido|luluvid|lulu\\.st|streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|loklok/i.test(embed)) {
+    console.log("[streams] disabled unplayable provider: " + hostFromEmbed(embed));
+    return true;
+  }
+
   // Família Dood (do7go/playmogo/dood*): MP4 progresivo vía pass_md5, gateado
   // por Referer — se relayan con Range passthrough: mediaflow /proxy/stream
   // (preferido si está configurado) o /mp4 del proxy Deno.
