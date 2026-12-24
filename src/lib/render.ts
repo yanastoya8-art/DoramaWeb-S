@@ -1,13 +1,78 @@
+import puppeteer from "@cloudflare/puppeteer";
 import { Env } from "./types";
 import { anySignal, netFetch } from "./http";
 
 export function browserRenderingReady(env: Env): boolean {
-  return (
-    !!(env.CF_ACCOUNT_ID || "").trim() && !!(env.CF_API_TOKEN || "").trim()
-  );
+  return !!env.BROWSER ||
+    (!!(env.CF_ACCOUNT_ID || "").trim() && !!(env.CF_API_TOKEN || "").trim());
 }
 
 let browserRenderRateLimitedUntil = 0;
+
+async function renderWithBrowserBinding(
+  url: string,
+  env: Env,
+  opts: {
+    referer?: string;
+    wait?: "load" | "domcontentloaded" | "networkidle0" | "networkidle2";
+    timeoutMs?: number;
+    waitForSelector?: string;
+    signal?: AbortSignal;
+    cookies?: { name: string; value: string; domain: string; path?: string }[];
+  }
+): Promise<{ html: string | null; error: string | null }> {
+  if (!env.BROWSER) return { html: null, error: "BROWSER binding is not configured" };
+  let browser: any;
+  try {
+    browser = await puppeteer.launch(env.BROWSER as any);
+    const page = await browser.newPage();
+    await page.setUserAgent(
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    );
+    await page.setExtraHTTPHeaders({
+      Referer: opts.referer ?? new URL(url).origin + "/",
+      "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
+    });
+    if (opts.cookies?.length) {
+      await page.setCookie(...opts.cookies.map((cookie) => ({
+        name: cookie.name,
+        value: cookie.value,
+        domain: cookie.domain,
+        path: cookie.path || "/",
+      })));
+    }
+    const captured = new Set<string>();
+    page.on("response", (response: any) => {
+      try {
+        const responseUrl = response.url();
+        if (/^https:\/\//i.test(responseUrl) &&
+            /(\.m3u8(?:$|[?#])|cdn-tnmr|premilkyway|acek-cdn)/i.test(responseUrl)) {
+          captured.add(responseUrl);
+        }
+      } catch { /* ignore opaque browser response */ }
+    });
+    await page.goto(url, {
+      waitUntil: opts.wait === "load" ? "load" : "domcontentloaded",
+      timeout: opts.timeoutMs ?? 16000,
+    });
+    if (opts.waitForSelector) {
+      try { await page.waitForSelector(opts.waitForSelector, { timeout: 5000 }); }
+      catch { /* the player may expose its source without this selector */ }
+    }
+    // Player configuration is frequently injected shortly after DOM ready.
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    const html = await page.content();
+    const capturedText = [...captured].join("\n");
+    const result = capturedText ? html + "\n" + capturedText : html;
+    return result.length > 200
+      ? { html: result, error: null }
+      : { html: null, error: "Browser binding returned empty HTML" };
+  } catch (error) {
+    return { html: null, error: String(error).slice(0, 500) };
+  } finally {
+    try { await browser?.close(); } catch { /* release browser if still open */ }
+  }
+}
 
 export async function renderPageDiagnostic(
   url: string,
@@ -24,29 +89,44 @@ export async function renderPageDiagnostic(
   if (Date.now() < browserRenderRateLimitedUntil) {
     return { html: null, status: 429, error: "Browser Rendering quota cooldown after HTTP 429", bodySnippet: "" };
   }
+  const timeoutMs = opts.timeoutMs ?? 20000;
+
+  // Prefer the already-configured Cloudflare Browser Rendering binding. This
+  // works without an account API token and executes the embed's player JS.
+  if (env.BROWSER) {
+    const rendered = await renderWithBrowserBinding(url, env, { ...opts, timeoutMs });
+    if (rendered.html) {
+      console.log("[render] browser binding rendered", new URL(url).hostname, rendered.html.length, "bytes");
+      return { html: rendered.html, status: 200, error: null, bodySnippet: "" };
+    }
+    console.error("[render] browser binding failed", new URL(url).hostname, rendered.error);
+  }
+
   const acct = (env.CF_ACCOUNT_ID || "").trim();
   const token = (env.CF_API_TOKEN || "").trim();
   if (!acct || !token) {
-    return { html: null, status: null, error: "CF_ACCOUNT_ID or CF_API_TOKEN is missing", bodySnippet: "" };
+    return {
+      html: null,
+      status: null,
+      error: env.BROWSER ? "Browser binding and REST rendering both failed" : "BROWSER binding, CF_ACCOUNT_ID or CF_API_TOKEN is missing",
+      bodySnippet: "",
+    };
   }
-  const timeoutMs = opts.timeoutMs ?? 20000;
   try {
     const body: Record<string, unknown> = {
       url,
-      setExtraHTTPHeaders: {
-        Referer: opts.referer ?? "https://latanime.org/",
-      },
+      setExtraHTTPHeaders: { Referer: opts.referer ?? new URL(url).origin + "/" },
       gotoOptions: {
-        waitUntil: opts.wait ?? "networkidle0",
+        waitUntil: opts.wait ?? "domcontentloaded",
         timeout: Math.max(6000, timeoutMs - 3000),
       },
     };
     if (opts.cookies?.length) {
-      body.cookies = opts.cookies.map((c) => ({
-        name: c.name,
-        value: c.value,
-        domain: c.domain,
-        path: c.path || "/",
+      body.cookies = opts.cookies.map((cookie) => ({
+        name: cookie.name,
+        value: cookie.value,
+        domain: cookie.domain,
+        path: cookie.path || "/",
       }));
     }
     if (opts.waitForSelector) {
@@ -93,8 +173,8 @@ export async function renderPageDiagnostic(
       };
     }
     return { html, status: r.status, error: null, bodySnippet: "" };
-  } catch (e) {
-    return { html: null, status: null, error: String(e).slice(0, 500), bodySnippet: "" };
+  } catch (error) {
+    return { html: null, status: null, error: String(error).slice(0, 500), bodySnippet: "" };
   }
 }
 
@@ -113,9 +193,7 @@ export async function renderPage(
   const result = await renderPageDiagnostic(url, env, opts);
   return result.html;
 }
-export function isCfChallenge(body: string): boolean {
-  return /<title>Just a moment|_cf_chl_opt|__cf_chl_|challenge-platform|cf-browser-verification/i.test(
-    body
-  );
-}
 
+export function isCfChallenge(body: string): boolean {
+  return /<title>Just a moment|_cf_chl_opt|__cf_chl_|challenge-platform|cf-browser-verification/i.test(body);
+}
