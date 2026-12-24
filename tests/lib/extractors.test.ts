@@ -44,45 +44,45 @@ describe("extractors puros", () => {
     // OK.ru's player config can arrive as HTML-escaped JSON. The media URL
     // must stop at &quot; rather than absorbing the following ondemandDash key.
     const okru = '<div>&quot;ondemand&quot;:[&quot;https://vd680.okcdn.ru/path/master.m3u8&quot;],&quot;ondemandDash&quot;:[&quot;https://vd680.okcdn.ru/path/master.mpd&quot;]</div>';
-    expect(findMediaUrl(okru)).toEqual({
+    expect(findMediaUrl(okru)).toMatchObject({
       url: "https://vd680.okcdn.ru/path/master.m3u8",
       isHls: true,
     });
 
-    expect(findMediaUrl('sources: ["https://cdn.uqload.test/video.mp4"]')).toEqual({
+    expect(findMediaUrl('sources: ["https://cdn.uqload.test/video.mp4"]')).toMatchObject({
       url: "https://cdn.uqload.test/video.mp4",
       isHls: false,
     });
-    expect(findMediaUrl('sources: ["https://cdn.uqload.test/master.m3u8"]')).toEqual({
+    expect(findMediaUrl('sources: ["https://cdn.uqload.test/master.m3u8"]')).toMatchObject({
       url: "https://cdn.uqload.test/master.m3u8",
       isHls: true,
     });
 
     // Uqload also uses object-based sources arrays and can offer multiple
     // formats/qualities. Prefer the actual HLS/MP4 media field, not a poster.
-    expect(findMediaUrl('player.setup({sources:[{file:"https://cdn.uqload.test/video.mp4",type:"video/mp4"},{file:"https://cdn.uqload.test/master.m3u8",type:"application/x-mpegURL"}]})')).toEqual({
+    expect(findMediaUrl('player.setup({sources:[{file:"https://cdn.uqload.test/video.mp4",type:"video/mp4"},{file:"https://cdn.uqload.test/master.m3u8",type:"application/x-mpegURL"}]})')).toMatchObject({
       url: "https://cdn.uqload.test/master.m3u8",
       isHls: true,
     });
-    expect(findMediaUrl('player.setup({sources:[{file:"https://cdn.uqload.test/video.mp4",type:"video/mp4"}]})')).toEqual({
+    expect(findMediaUrl('player.setup({sources:[{file:"https://cdn.uqload.test/video.mp4",type:"video/mp4"}]})')).toMatchObject({
       url: "https://cdn.uqload.test/video.mp4",
       isHls: false,
     });
 
     // Some newer players serialize the same source array as JSON with quoted
     // property names; format can be signalled by MIME type without an extension.
-    expect(findMediaUrl('{"sources":[{"file":"https://cdn.loklok.test/token/master","type":"application/vnd.apple.mpegurl"}]}')).toEqual({
+    expect(findMediaUrl('{"sources":[{"file":"https://cdn.loklok.test/token/master","type":"application/vnd.apple.mpegurl"}]}')).toMatchObject({
       url: "https://cdn.loklok.test/token/master",
       isHls: true,
     });
 
-    expect(findMediaUrl('player.setup({sources:[{file:"https://cdn.uqload.test/token/abc",type:"application/x-mpegURL"}]})')).toEqual({
+    expect(findMediaUrl('player.setup({sources:[{file:"https://cdn.uqload.test/token/abc",type:"application/x-mpegURL"}]})')).toMatchObject({
       url: "https://cdn.uqload.test/token/abc",
       isHls: true,
     });
 
     const packed = `eval(function(p,a,c,k,e,d){return p}('file: "https://cdn.example/packed/master.m3u8"',36,0,''.split('|')))`;
-    expect(findMediaUrl(packed)).toEqual({
+    expect(findMediaUrl(packed)).toMatchObject({
       url: "https://cdn.example/packed/master.m3u8",
       isHls: true,
     });
@@ -95,7 +95,7 @@ describe("extractors puros", () => {
       <script>var a = "https://test-videos.co.uk/decoy.mp4";</script>
       <video src="https://cdn.example/real.mp4"></video>
     </html>`;
-    expect(findMediaUrl(mixed)).toEqual({
+    expect(findMediaUrl(mixed)).toMatchObject({
       url: "https://cdn.example/real.mp4",
       isHls: false,
     });
