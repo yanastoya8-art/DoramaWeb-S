@@ -201,7 +201,7 @@ export async function extractDood(
             signal: AbortSignal.timeout(7000),
           });
           if (!relay.ok) continue;
-          const candidate = (await relay.text()).replace(/\\\\\\//g, "/");
+          const candidate = (await relay.text()).replaceAll("\\/", "/");
           if (candidate.length > 200 && hasDoodSource(candidate)) {
             html = candidate;
             console.log("[dood] bootstrap recovered through public relay", new URL(relayUrl).hostname);
