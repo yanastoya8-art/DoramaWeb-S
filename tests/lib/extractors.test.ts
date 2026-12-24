@@ -11,6 +11,29 @@ import {
 import { extractDoramaExpressEmbeds } from "../../src/sources/doramaexpress";
 
 describe("extractors puros", () => {
+  it("does not fetch disabled providers for the production source prefixes", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      for (const prefix of ["kisskh", "dexpress"]) {
+        const streams: any[] = [];
+        const handled = await addEmbedStreams({
+          embed: "https://playmogo.com/e/disabled123",
+          epSlug: "sample-1x1",
+          label: prefix,
+          prefix,
+          denoBase: "https://relay.example",
+          add: (stream) => streams.push(stream),
+        });
+        expect(handled).toBe(true);
+        expect(streams).toHaveLength(0);
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("routes every Lulu alias including luplaylu.com through the Worker HLS relay", async () => {
     for (const embed of [
       "https://lulustream.com/e/abc123",
