@@ -217,6 +217,32 @@ export async function proxySeg(request: Request, url: URL): Promise<Response> {
         } catch { /* retain the last upstream response */ }
       }
     }
+    // Signed Lulu CDN edges occasionally return transient 520/522/524
+    // responses for individual segments while adjacent segments are healthy.
+    // Retry those edge failures a couple of times before exposing the error to
+    // Stremio; keep the same Referer, UA and Range for the signed media URL.
+    const transientStatuses = new Set([408, 425, 429, 500, 502, 503, 504, 520, 522, 524]);
+    if (!r.ok && r.status !== 206 && transientStatuses.has(r.status)) {
+      const retryHeaders: Record<string, string> = {
+        ...requestHeaders,
+        "User-Agent": CHROME_UA,
+        Accept: "*/*",
+      };
+      if (range) retryHeaders.Range = range;
+      for (let attempt = 0; attempt < 2 && !r.ok && r.status !== 206 &&
+          transientStatuses.has(r.status); attempt++) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+        try {
+          r = await netFetch("direct", target.toString(), {
+            headers: retryHeaders,
+            redirect: "follow",
+            signal: AbortSignal.timeout(20000),
+          });
+        } catch (error) {
+          console.log("[proxy/seg] transient retry " + (attempt + 1) + " failed: " + String(error).slice(0, 180));
+        }
+      }
+    }
     if (!r.ok && r.status !== 206) return new Response(`Upstream ${r.status}`, { status: r.status });
     const upstreamType = r.headers.get("Content-Type");
     const path = target.pathname.toLowerCase();
