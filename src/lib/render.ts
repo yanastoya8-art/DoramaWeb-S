@@ -86,21 +86,29 @@ export async function renderPageDiagnostic(
     cookies?: { name: string; value: string; domain: string; path?: string }[];
   } = {}
 ): Promise<{ html: string | null; status: number | null; error: string | null; bodySnippet: string }> {
-  if (Date.now() < browserRenderRateLimitedUntil) {
-    return { html: null, status: 429, error: "Browser Rendering quota cooldown after HTTP 429", bodySnippet: "" };
-  }
   const timeoutMs = opts.timeoutMs ?? 20000;
+  let browserBindingFailure = "";
 
   // Prefer the already-configured Cloudflare Browser Rendering binding. Lulu embed
-  // resolution depends on this real browser path when direct egress is challenged. This
-  // works without an account API token and executes the embed's player JS.
+  // resolution depends on this real browser path when direct egress is challenged.
+  // Keep trying this binding even when the REST API is rate-limited.
   if (env.BROWSER) {
     const rendered = await renderWithBrowserBinding(url, env, { ...opts, timeoutMs });
     if (rendered.html) {
       console.log("[render] browser binding rendered", new URL(url).hostname, rendered.html.length, "bytes");
       return { html: rendered.html, status: 200, error: null, bodySnippet: "" };
     }
-    console.error("[render] browser binding failed", new URL(url).hostname, rendered.error);
+    browserBindingFailure = rendered.error || "Browser binding returned no HTML";
+    console.error("[render] browser binding failed", new URL(url).hostname, browserBindingFailure);
+  }
+
+  if (Date.now() < browserRenderRateLimitedUntil) {
+    return {
+      html: null,
+      status: 429,
+      error: "Browser Rendering REST quota cooldown after HTTP 429" + (browserBindingFailure ? "; browser binding: " + browserBindingFailure : ""),
+      bodySnippet: "",
+    };
   }
 
   const acct = (env.CF_ACCOUNT_ID || "").trim();
@@ -155,7 +163,7 @@ export async function renderPageDiagnostic(
       return {
         html: null,
         status: r.status,
-        error: "Browser Rendering API returned HTTP " + r.status,
+        error: "Browser Rendering API returned HTTP " + r.status + (browserBindingFailure ? "; browser binding: " + browserBindingFailure : ""),
         bodySnippet: responseBody.slice(0, 1000),
       };
     }
