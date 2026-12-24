@@ -2,7 +2,7 @@ import { Env } from "../../lib/types";
 import { kisskhKkeyFn } from "../../vendor/kisskh/kisskhKey";
 import { fetchHtml } from "../../lib/fetchHtml";
 import { cleanTitle } from "../../lib/html";
-import { addEmbedStreams } from "../../lib/extractors";
+import { addEmbedStreams, streamMediaInfo } from "../../lib/extractors";
 import { denoBaseFromEnv } from "../../lib/hosts";
 import { makeStreamDeduper } from "../../lib/streams";
 import { SourceBase, SourceCard, SourceEpisode } from "../base";
@@ -271,6 +271,9 @@ class KisskhSource extends SourceBase {
 
     for (const url of directMp4) {
       const isHls = /\.m3u8/i.test(url);
+      const mediaInfo = streamMediaInfo(url, resText);
+      const infoParts = [mediaInfo.quality, mediaInfo.audioLanguage ? "Audio: " + mediaInfo.audioLanguage : ""].filter(Boolean);
+      const infoSuffix = infoParts.length ? " [" + infoParts.join(" · ") + "]" : "";
       if (isHls && denoBase) {
         // HLS: Stremio exige CORS → relay /hls del Deno.
         add({
@@ -278,7 +281,7 @@ class KisskhSource extends SourceBase {
             "https://kisskh.co/"
           )}`,
           name: "KissKH HLS",
-          title: "▶ KissKH — HLS",
+          title: `▶ KissKH — HLS${infoSuffix}`,
           behaviorHints: {
             notWebReady: false,
             filename: `${epId}.m3u8`,
@@ -296,7 +299,7 @@ class KisskhSource extends SourceBase {
         add({
           url,
           name: "KissKH MP4",
-          title: "▶ KissKH — directo",
+          title: `▶ KissKH — directo${infoSuffix}`,
           behaviorHints: {
             notWebReady: false,
             filename: `${epId}.mp4`,
