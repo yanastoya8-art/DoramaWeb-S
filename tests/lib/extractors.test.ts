@@ -378,6 +378,16 @@ describe("DoramaExpress provider tabs", () => {
     expect(embeds.some((url) => url.includes("playmogo.com"))).toBe(true);
   });
 
+  it("collects lazy data-embed-url and data-server-url provider tabs", () => {
+    const html = `
+      <section class="server-tab" data-name="Doodstream" data-embed-url="https://doodstream.com/e/dood123"></section>
+      <div class="server-option" data-name="Abyss" data-server-url="https://abyss.to/e/xyz123"></div>
+    `;
+    const embeds = extractDoramaExpressEmbeds(html);
+    expect(embeds).toHaveLength(2);
+    expect(embeds.some((url) => url.includes("doodstream.com"))).toBe(true);
+    expect(embeds.some((url) => url.includes("abyss.to"))).toBe(true);
+  });
   it("collects Byse, Abyss and DoodStreams tabs together", () => {
     const html = `
       <iframe class="player server" src="https://bysevepoin.com/e/abcdef123456"></iframe>
