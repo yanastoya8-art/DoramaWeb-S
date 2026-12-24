@@ -15,8 +15,9 @@ concurrency:
 
 jobs:
   live-tests:
-    # A failed deployment must not run a test against a half-deployed release.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # Always inspect the live Worker after a completed deployment; this also
+    # catches cases where the deployment action reports success but the
+    # workflow_run event's conclusion payload is absent.
     runs-on: ubuntu-latest
     steps:
       - name: Test live health, manifest, My Demon metadata and streams
