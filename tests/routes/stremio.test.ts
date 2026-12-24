@@ -198,8 +198,8 @@ describe("streamRoute", () => {
       { url: "https://cdn.example/real.m3u8", name: "Real · 1080p · Audio: Spanish", title: "▶ Provider [1080p · Audio: Spanish]" },
     ]);
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
-    expect(kv.store.has("stream:v43:dlat:foo-1x1")).toBe(true);
-    expect(kv.ttls.get("stream:v43:dlat:foo-1x1")).toBe(30 * 60);
+    expect(kv.store.has("stream:v44:dlat:foo-1x1")).toBe(true);
+    expect(kv.ttls.get("stream:v44:dlat:foo-1x1")).toBe(30 * 60);
   });
 
   it("promotes split provider metadata suffixes into the visible stream name", async () => {
@@ -232,7 +232,7 @@ describe("streamRoute", () => {
   it("sirve de caché sin llamar a getStreams", async () => {
     const { env } = envWithKv();
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
-    kv.store.set("stream:v43:x", JSON.stringify({ streams: [{ url: "u" }] }));
+    kv.store.set("stream:v44:x", JSON.stringify({ streams: [{ url: "u" }] }));
     const res = await streamRoute(url("/stream/series/x.json"), env);
     expect(await res!.json()).toEqual({ streams: [{ url: "u" }] });
     expect(mockedGetStreams).not.toHaveBeenCalled();
