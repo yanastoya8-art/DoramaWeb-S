@@ -202,15 +202,28 @@ export async function extractStreamwish(embedUrl: string): Promise<string | null
         return "https://streamwish.top";
       }
     })();
-    const r = await netFetch("direct", embed, {
-      headers: { "User-Agent": CHROME_UA, Referer: `${origin}/` },
-      redirect: "follow",
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!r.ok) {
-      console.error("[streamwish] embed fetch failed", r.status, new URL(r.url || embed).hostname);
-      return null;
+    // Lulu/StreamWish can bind the signed HLS token to the exact embed
+    // URL. Try that Referer first; only then retry with the site root.
+    let r: Response | null = null;
+    for (const referer of [embed, `${origin}/`]) {
+      try {
+        const candidate = await netFetch("direct", embed, {
+          headers: {
+            "User-Agent": CHROME_UA,
+            Referer: referer,
+            Origin: origin,
+            Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          },
+          redirect: "follow",
+          signal: AbortSignal.timeout(10000),
+        });
+        if (candidate.ok) { r = candidate; break; }
+        console.error("[streamwish] embed fetch failed", candidate.status, new URL(candidate.url || embed).hostname, "referer=", referer === embed ? "embed" : "origin");
+      } catch (error) {
+        console.error("[streamwish] embed fetch attempt failed", String(error).slice(0, 180));
+      }
     }
+    if (!r) return null;
     const html = await r.text();
     const unpacked = unpackPacker(html) || html;
     const m =
