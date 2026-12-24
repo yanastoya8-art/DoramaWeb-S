@@ -360,13 +360,12 @@ function normalizeAudioLanguage(value: unknown): string {
 /** Read only explicit provider fields. URL paths are not reliable evidence
  * for quality, and generic language fields can describe subtitle tracks. */
 export function streamMediaInfo(url: string, context = ""): { quality: string; audioLanguage: string } {
-  const qualityField = context.match(/(?<![A-Za-z])["']?(?:quality|resolution|videoQuality|video_quality|maxHeight|height|video_resolution|videoResolution|res)["']?\\s*[:=]\\s*["']?([^"',}\\]]{1,32})/i)?.[1];
-  // OK.ru's ondemand variants encode the real rendition in the media filename
-  // (for example video_720p.mp4). This is provider-supplied media metadata,
-  // unlike guessing from a generic URL path or an embed page title.
-  const urlQuality = url.match(/(?:^|[_.\\/-])(2160|1440|1080|720|576|480|360)p(?:[_.?&/-]|$)/i)?.[1];
+  const qualityField = context.match(/(?<![A-Za-z])["']?(?:quality|resolution|videoQuality|video_quality|maxHeight|height|video_resolution|videoResolution|res)["']?\s*[:=]\s*["']?([^"',}\]]{1,32})/i)?.[1];
+  // OK.ru encodes rendition labels in variant filenames (for example video_720p.mp4).
+  const urlQuality = url.match(/(?:_|-)(2160|1440|1080|720|576|480|360)p(?:[_.?&-]|$)/i)?.[1];
   const quality = normalizeQuality(qualityField || (urlQuality ? urlQuality + "p" : ""));
-  const audioField = context.match(/(?<![A-Za-z])["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio_track|audioTrack|audio|lang|language)["']?\\s*[:=]\\s*(?:["']([^"']+)["']|\\[([^\\]]+)\\])/i);
+  // Only accept explicit audio/dub fields; never mistake subtitleLanguage for audio.
+  const audioField = context.match(/(?<![A-Za-z])["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio_track|audioTrack|audio|lang|language)["']?\s*[:=]\s*(?:["']([^"']+)["']|\[([^\]]+)\])/i);
   const audioRaw = audioField?.[1] || audioField?.[2] || "";
   const audioValues = audioRaw.split(/[,|]/).map((v) => normalizeAudioLanguage(v.replace(/["']/g, "").trim())).filter(Boolean);
   return { quality, audioLanguage: [...new Set(audioValues)].join(" / ") };
