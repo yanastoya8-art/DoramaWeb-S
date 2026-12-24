@@ -2,7 +2,7 @@ import { Env } from "../../lib/types";
 import { kisskhKkeyFn } from "../../vendor/kisskh/kisskhKey";
 import { fetchHtml } from "../../lib/fetchHtml";
 import { cleanTitle } from "../../lib/html";
-import { addEmbedStreams, streamMediaInfo } from "../../lib/extractors";
+import { addEmbedStreams, streamMediaInfo, inspectHlsMetadata } from "../../lib/extractors";
 import { denoBaseFromEnv } from "../../lib/hosts";
 import { makeStreamDeduper } from "../../lib/streams";
 import { SourceBase, SourceCard, SourceEpisode } from "../base";
@@ -272,7 +272,10 @@ class KisskhSource extends SourceBase {
     for (const url of directMp4) {
       const isHls = /\.m3u8/i.test(url);
       const mediaInfo = streamMediaInfo(url, resText);
-      const infoParts = [mediaInfo.quality, mediaInfo.audioLanguage ? "Audio: " + mediaInfo.audioLanguage : ""].filter(Boolean);
+      const playlistInfo = isHls ? await inspectHlsMetadata(url, KISSKH_BASE) : { quality: "", audioLanguage: "" };
+      const detectedQuality = mediaInfo.quality || playlistInfo.quality;
+      const detectedAudio = mediaInfo.audioLanguage || playlistInfo.audioLanguage;
+      const infoParts = [detectedQuality, detectedAudio ? "Audio: " + detectedAudio : ""].filter(Boolean);
       const infoSuffix = infoParts.length ? " [" + infoParts.join(" · ") + "]" : "";
       if (isHls && denoBase) {
         // HLS: Stremio exige CORS → relay /hls del Deno.
