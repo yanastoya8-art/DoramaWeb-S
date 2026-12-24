@@ -23,9 +23,36 @@ async function renderWithBrowserBinding(
 ): Promise<{ html: string | null; error: string | null }> {
   if (!env.BROWSER) return { html: null, error: "BROWSER binding is not configured" };
   let browser: any;
+  let context: any;
+  let reused = false;
   try {
-    browser = await puppeteer.launch(env.BROWSER as any);
-    const page = await browser.newPage();
+    // Reuse a warm Browser Run session before acquiring a new one. On Free
+    // accounts, new browser acquisitions are rate-limited; reusing a session
+    // avoids spending another acquisition when one is already alive.
+    try {
+      const sessions = await puppeteer.sessions(env.BROWSER as any);
+      for (const session of sessions) {
+        try {
+          browser = await puppeteer.connect(env.BROWSER as any, session.sessionId);
+          reused = true;
+          console.log("[render] reused Browser Run session", session.sessionId);
+          break;
+        } catch (error) {
+          console.log("[render] Browser Run session unavailable", session.sessionId, String(error).slice(0, 180));
+        }
+      }
+    } catch (error) {
+      console.log("[render] Browser Run session listing failed", String(error).slice(0, 180));
+    }
+    if (!browser) {
+      browser = await puppeteer.launch(env.BROWSER as any);
+      console.log("[render] launched new Browser Run session");
+    }
+
+    if (reused) {
+      context = await browser.createBrowserContext();
+    }
+    const page = context ? await context.newPage() : await browser.newPage();
     await page.setUserAgent(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     );
@@ -57,9 +84,8 @@ async function renderWithBrowserBinding(
     });
     if (opts.waitForSelector) {
       try { await page.waitForSelector(opts.waitForSelector, { timeout: 5000 }); }
-      catch { /* the player may expose its source without this selector */ }
+      catch { /* player may expose its source without this selector */ }
     }
-    // Player configuration is frequently injected shortly after DOM ready.
     await new Promise((resolve) => setTimeout(resolve, 2500));
     const html = await page.content();
     const capturedText = [...captured].join("\n");
@@ -70,7 +96,11 @@ async function renderWithBrowserBinding(
   } catch (error) {
     return { html: null, error: String(error).slice(0, 500) };
   } finally {
-    try { await browser?.close(); } catch { /* release browser if still open */ }
+    try { await context?.close(); } catch { /* release isolated context */ }
+    try {
+      if (reused) await browser?.disconnect();
+      else await browser?.close();
+    } catch { /* release browser session */ }
   }
 }
 
