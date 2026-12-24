@@ -192,6 +192,66 @@ export async function extractMixdrop(embedUrl: string): Promise<string | null> {
   }
 }
 
+/** Fast availability check for Lulu uploads. The provider can leave dead
+ * embed codes in its episode page; the canonical /dl endpoint returns a short
+ * HTML message ("File is no longer available as it ...") for those codes.
+ * Cache only explicit dead/alive results so stream lists omit dead uploads
+ * without invoking Browser Rendering or repeating failed player requests. */
+async function isLuluUploadUnavailable(embedUrl: string, env?: Env): Promise<boolean> {
+  if (!env?.STREAM_CACHE) return false;
+  try {
+    const embed = normalizeLuluEmbedUrl(embedUrl).replace(/\/(?:f|d|v)\/([a-z0-9-]+)/i, "/e/$1");
+    const parsed = new URL(embed);
+    const fileCode = parsed.pathname.match(/^\/(?:e|d|f|v)\/([a-z0-9-]+)/i)?.[1];
+    if (!fileCode) return false;
+    const cacheKey = "lulu-health:v1:" + fileCode;
+    const cached = await env.STREAM_CACHE.get(cacheKey);
+    if (cached === "dead") return true;
+    if (cached === "ok") return false;
+
+    const expiredMessage = /file is no longer available|file (?:has been )?(?:deleted|removed)|file not found/i;
+    const hasPlayerConfig = /eval\s*\(|sources?\s*[:=]|file\s*[:=]|\.m3u8/i;
+    const check = async (origin: string, referer: string): Promise<"dead" | "ok" | "unknown"> => {
+      const response = await netFetch("lulu-availability", origin + "/dl", {
+        method: "POST",
+        headers: {
+          "User-Agent": CHROME_UA,
+          "Accept-Language": "es-MX,es;q=0.9,en-US;q=0.8,en;q=0.7",
+          Referer: referer,
+          Origin: origin,
+          Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({ op: "embed", file_code: fileCode, auto: "1" }).toString(),
+        redirect: "follow",
+        signal: AbortSignal.timeout(3500),
+      });
+      const body = response.ok ? await response.text() : "";
+      if (expiredMessage.test(body)) return "dead";
+      if (response.ok && hasPlayerConfig.test(body)) return "ok";
+      return "unknown";
+    };
+
+    let status = await check(parsed.origin, embed);
+    if (status === "unknown" && /(^|\.)(?:lulustream\.com|luluvid\.com|luluvdo\.com|luluvido\.com|lulu\.st)$/i.test(parsed.hostname)) {
+      const canonical = new URL(embed);
+      canonical.hostname = "luplaylu.com";
+      status = await check(canonical.origin, canonical.toString());
+    }
+    if (status === "dead") {
+      await env.STREAM_CACHE.put(cacheKey, "dead", { expirationTtl: 6 * 60 * 60 });
+      console.log("[streams] skipped expired Lulu upload " + fileCode);
+      return true;
+    }
+    if (status === "ok") {
+      await env.STREAM_CACHE.put(cacheKey, "ok", { expirationTtl: 5 * 60 });
+    }
+  } catch (error) {
+    console.log("[streams] Lulu availability preflight skipped: " + String(error).slice(0, 180));
+  }
+  return false;
+}
+
 export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnostic?: (message: string) => void): Promise<string | null> {
   const diagnostic = (message: string) => { console.error("[streamwish]", message); onDiagnostic?.(message); };
   try {
@@ -886,6 +946,7 @@ export async function addEmbedStreams(args: {
   // expose it as a playable stream until that deployment is independently
   // verified. Keep the original embed as Referer on playlist, key and segments.
   if (/lulustream|luluvdo|luluvido|luluvid|lulu\.st|luplaylu/i.test(embed)) {
+    if (await isLuluUploadUnavailable(embed, env)) return true;
     const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
     if (workerBase) {
       const workerUrl = new URL("/proxy/streamwish", workerBase);
