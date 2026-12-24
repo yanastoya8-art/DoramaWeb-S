@@ -323,13 +323,14 @@ async function handleStreamwish(embedUrl: string, selfBase: string, suppliedMast
         break;
       }
       logErr("streamwish", `master attempt #${i + 1} -> ${candidate.status} (${ms(t0)})`);
+      try { await candidate.body?.cancel(); } catch { /* release rejected response */ }
       if (candidate.status !== 401 && candidate.status !== 403 && candidate.status !== 429 && candidate.status < 500) {
         return jsonError("upstream " + candidate.status, 502);
       }
     }
     if (!masterRes) return jsonError("upstream rejected Lulu master", 502);
     const body = await masterRes.text();
-    if (!body.trimStart().replace(/^\\uFEFF/, "").startsWith("#EXTM3U")) {
+    if (!body.trimStart().replace(/^\uFEFF/, "").startsWith("#EXTM3U")) {
       logErr("streamwish", `master response was not HLS: status=${masterRes.status}, type=${masterRes.headers.get("content-type") || "unknown"}, bytes=${body.length}, body=${trunc(body, 180)}`);
       return new Response("StreamWish master was not an HLS playlist", {
         status: 415, headers: { "Access-Control-Allow-Origin": "*" },
