@@ -197,28 +197,35 @@ async function resolveStreamwish(embedUrl: string): Promise<string | null> {
     let html = "";
     let finalUrl = embed;
     for (let i = 0; i < attempts.length; i++) {
-      const r = await fetch(embed, {
-        headers: attempts[i],
-        redirect: "follow",
-        signal: AbortSignal.timeout(15000),
-      });
-      if (r.ok) {
-        const candidateHtml = await r.text();
-        if (candidateHtml.length > html.length) {
-          html = candidateHtml;
-          finalUrl = r.url || embed;
+      try {
+        const r = await fetch(embed, {
+          headers: attempts[i],
+          redirect: "follow",
+          signal: AbortSignal.timeout(15000),
+        });
+        if (r.ok) {
+          const candidateHtml = await r.text();
+          const isPlayerPage = /cdn-tnmr|\.m3u8|sources?\s*[:=]|jwplayer|eval\s*\(/i.test(candidateHtml);
+          if (isPlayerPage) {
+            html = candidateHtml;
+            finalUrl = r.url || embed;
+            if (i > 0) log("streamwish", "embed accepted fallback headers #" + (i + 1) + " (" + r.status + ", " + candidateHtml.length + "B)");
+            break;
+          }
+          if (!html && candidateHtml.length > 0) {
+            html = candidateHtml;
+            finalUrl = r.url || embed;
+          }
+        } else {
+          logErr("streamwish", "embed attempt #" + (i + 1) + " -> " + r.status + " (" + ms(t0) + ")");
+          try { await r.body?.cancel(); } catch { /* release rejected response */ }
         }
-        // Do not stop on a large anti-bot/interstitial page. Continue through
-        // the header variants unless the response looks like a real player.
-        if (/cdn-tnmr|\\.m3u8|sources?\\s*[:=]|jwplayer|eval\\s*\\(/i.test(candidateHtml)) {
-          if (i > 0) log("streamwish", "embed accepted fallback headers #" + (i + 1) + " (" + r.status + ", " + candidateHtml.length + "B)");
-          html = candidateHtml;
-          finalUrl = r.url || embed;
-          break;
-        }
-      } else {
-        logErr("streamwish", "embed attempt #" + (i + 1) + " -> " + r.status + " (" + ms(t0) + ")");
-        try { await r.body?.cancel(); } catch { /* release rejected response */ }
+      } catch (error) {
+        const cause = (error as any)?.cause;
+        const causeText = cause
+          ? String(cause.code || cause.name || "") + " " + String(cause.message || cause)
+          : "";
+        logErr("streamwish", "embed attempt #" + (i + 1) + " THROW " + errText(error) + (causeText ? " cause=" + causeText : "") + " (" + ms(t0) + ")");
       }
     }
     if (!html) {
