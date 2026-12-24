@@ -569,12 +569,13 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
     }
     let ct = r.headers.get("Content-Type") || "";
     const path = u.pathname.toLowerCase();
-    const isPlaylist = /\.m3u8$/i.test(path) || /mpegurl/i.test(ct);
-    if (isPlaylist) {
+    const isPlaylistHint = /\\.m3u8$/i.test(path) || /mpegurl/i.test(ct);
+    if (isPlaylistHint) {
       let body = await r.text();
-      // Some Lulu CDN edges return HTTP 200 anti-bot HTML to mobile clients.
-      // Retry once with Chrome even though the HTTP status itself is successful.
-      if (!body.trimStart().startsWith("#EXTM3U") && !usedChrome) {
+      // Lulu/CDN edges sometimes return an HLS playlist from an extensionless
+      // endpoint or with application/octet-stream. If a hinted playlist is
+      // actually an anti-bot page, retry once with the desktop browser UA.
+      if (!body.trimStart().replace(/^\\uFEFF/, "").startsWith("#EXTM3U") && !usedChrome) {
         logErr("hls", `non-HLS response to mobile UA; retrying with Chrome: ${u.hostname}`);
         r = await fetch(rawUrl, { method, headers: tryHeaders(CHROME_UA), signal: AbortSignal.timeout(20000) });
         usedChrome = true;
@@ -585,17 +586,70 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
         logErr("hls", `Chrome retry FAIL ${u.pathname} → ${r.status} (${ms(t0)})`);
         return new Response(`upstream ${r.status}`, { status: r.status, headers: { "Access-Control-Allow-Origin": "*" } });
       }
-      if (!body.trimStart().startsWith("#EXTM3U")) {
-        logErr("hls", `non-HLS response from ${u.hostname}: ${body.slice(0, 100).replace(/\s+/g, " ")}`);
+      if (!body.trimStart().replace(/^\\uFEFF/, "").startsWith("#EXTM3U")) {
+        logErr("hls", `non-HLS response from ${u.hostname}: ${body.slice(0, 100).replace(/\\s+/g, " ")}`);
         return new Response("Upstream playlist URL returned non-HLS content", { status: 415, headers: { "Access-Control-Allow-Origin": "*" } });
       }
-      log("hls", `playlist ${u.pathname} → ${r.status}, ${body.split("\n").length} líneas (${ms(t0)})`);
+      log("hls", `playlist ${u.pathname} → ${r.status}, ${body.split("\\n").length} líneas (${ms(t0)})`);
       return cors(rewriteM3u8(body, r.url || rawUrl, selfBase, referer || STREAMHLS_REFERER), {
         headers: { "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8", "Cache-Control": "no-cache" },
       });
     }
+
+    // Do not assume every HLS playlist ends in .m3u8 or has an HLS MIME type.
+    // Lulu commonly uses opaque/extensionless CDN URLs. Peek at the first
+    // response chunk: if it begins with #EXTM3U, treat it as a playlist;
+    // otherwise stream the bytes through unchanged without buffering a video.
+    if (r.body) {
+      const reader = r.body.getReader();
+      const first = await reader.read();
+      const decoder = new TextDecoder();
+      const prefix = first.value ? decoder.decode(first.value, { stream: !first.done }) : "";
+      if (prefix.trimStart().replace(/^\\uFEFF/, "").startsWith("#EXTM3U")) {
+        let body = prefix;
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          body += decoder.decode(part.value, { stream: true });
+        }
+        body += decoder.decode();
+        log("hls", `playlist (content-sniffed) ${u.pathname} → ${r.status}, ${body.split("\\n").length} líneas (${ms(t0)})`);
+        return cors(rewriteM3u8(body, r.url || rawUrl, selfBase, referer || STREAMHLS_REFERER), {
+          headers: { "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8", "Cache-Control": "no-cache" },
+        });
+      }
+      const passthrough = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          try {
+            if (first.value) controller.enqueue(first.value);
+            while (true) {
+              const part = await reader.read();
+              if (part.done) break;
+              controller.enqueue(part.value);
+            }
+            controller.close();
+          } catch (error) {
+            controller.error(error);
+          }
+        },
+        cancel(reason) { return reader.cancel(reason); },
+      });
+      const headers = new Headers({
+        "Content-Type": ct || (/\\.(?:key|bin)$/i.test(path) ? "application/octet-stream" : "video/mp2t"),
+        "Cache-Control": "no-store",
+        "Accept-Ranges": r.headers.get("Accept-Ranges") || "bytes",
+        "Access-Control-Allow-Headers": "Range, Origin, Accept",
+        "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
+      });
+      for (const name of ["Content-Length", "Content-Range", "Last-Modified", "ETag"]) {
+        const value = r.headers.get(name);
+        if (value) headers.set(name, value);
+      }
+      log("hls", `media ${u.pathname} → ${r.status} ${ct || "video/MP2T"} (${ms(t0)}, range=${!!range})`);
+      return cors(method === "HEAD" ? null : passthrough, { status: r.status, headers });
+    }
     const headers = new Headers({
-      "Content-Type": ct || (/\.(?:key|bin)$/i.test(path) ? "application/octet-stream" : "video/mp2t"),
+      "Content-Type": ct || "video/mp2t",
       "Cache-Control": "no-store",
       "Accept-Ranges": r.headers.get("Accept-Ranges") || "bytes",
       "Access-Control-Allow-Headers": "Range, Origin, Accept",
@@ -605,8 +659,7 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
       const value = r.headers.get(name);
       if (value) headers.set(name, value);
     }
-    log("hls", `media ${u.pathname} → ${r.status} ${ct || "video/MP2T"} (${ms(t0)}, range=${!!range})`);
-    return cors(method === "HEAD" ? null : r.body, { status: r.status, headers });
+    return cors(null, { status: r.status, headers });
   } catch (e) {
     logErr("hls", `THROW ${u.pathname} → ${errText(e)} (${ms(t0)})`);
     return new Response(String(e), { status: 502, headers: { "Access-Control-Allow-Origin": "*" } });
