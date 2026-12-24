@@ -34,10 +34,10 @@ describe("hosts", () => {
     expect(STREAMWISH_HOSTS_RE.test("example.com")).toBe(false);
   });
 
-  it("normaliza los alias de Lulu al dominio actual sin alterar el código", () => {
+  it("preserva el hostname original de cada alias Lulu para respetar su DNS/edge", () => {
     for (const host of ["luluvdo.com", "luluvido.com", "luluvid.com", "lulustream.com", "lulu.st"]) {
       expect(normalizeLuluEmbedUrl("https://www." + host + "/e/abc123"))
-        .toBe("https://luplaylu.com/e/abc123");
+        .toBe("https://www." + host + "/e/abc123");
     }
     expect(normalizeLuluEmbedUrl("https://luplaylu.com/e/abc123"))
       .toBe("https://luplaylu.com/e/abc123");
