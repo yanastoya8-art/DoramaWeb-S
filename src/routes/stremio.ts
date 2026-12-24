@@ -122,9 +122,9 @@ export async function streamRoute(
     // both visible Stremio fields. Keep the actual provider/source names.
     const stripStreamLabels = (value: unknown): string =>
       String(value || "")
-        .replace(/\\s*\\[[^\\]]*(?:\\b(?:2160|1440|1080|720|576|480|360)p\\b|Audio\\s*:|Language\\s*:)[^\\]]*\\]/gi, "")
-        .replace(/\\s*(?:·|\\||,)\\s*(?:\\b(?:2160|1440|1080|720|576|480|360)p\\b|Audio\\s*:\\s*[^|,\\]]+|Language\\s*:\\s*[^|,\\]]+)/gi, "")
-        .replace(/\\s{2,}/g, " ")
+        .replace(/\s*\[[^\]]*(?:\b(?:2160|1440|1080|720|576|480|360)p\b|Audio\s*:|Language\s*:)[^\]]*\]/gi, "")
+        .replace(/\s*(?:·|\||,)\s*(?:\b(?:2160|1440|1080|720|576|480|360)p\b|Audio\s*:\s*[^|,\]]+|Language\s*:\s*[^|,\]]+)/gi, "")
+        .replace(/\s{2,}/g, " ")
         .trim();
     result.streams = result.streams.map((st: { name?: string; title?: string }) => ({
       ...st,
