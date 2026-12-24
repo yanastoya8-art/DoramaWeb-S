@@ -25,6 +25,7 @@ jobs:
         run: |
           exec > >(tee /tmp/postdeploy-playback.log) 2>&1
           node --input-type=module <<'NODE'
+          const { createDecipheriv } = await import('node:crypto');
           const base = process.env.BASE_URL;
           const get = async (path) => {
             const r = await fetch(base + path, { signal: AbortSignal.timeout(20000) });
@@ -123,30 +124,66 @@ jobs:
                 if (!mediaBody.includes('#EXTINF') && !mediaBody.includes('#EXT-X-PART')) {
                   throw new Error('HLS media playlist has no timed media entries');
                 }
-                let mediaUri = firstMediaUri(mediaBody);
-                // Low-latency playlists may carry media as EXT-X-PART URI
-                // attributes instead of ordinary URI lines.
-                if (!mediaUri) mediaUri = uriAttributes(mediaBody).find(uri => !/\.key(?:$|[?#])/i.test(uri)) || null;
-                if (!mediaUri) throw new Error('HLS media playlist has no segment URI');
-                const segmentUrl = new URL(mediaUri, mediaUrl).toString();
+                const mediaLines = mediaBody.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+                const segmentUris = mediaLines.filter(line => !line.startsWith('#')).slice(0, 3);
+                if (!segmentUris.length) throw new Error('HLS media playlist has no segment URI');
+                const mediaSequence = Number(mediaBody.match(/#EXT-X-MEDIA-SEQUENCE:(\d+)/)?.[1] ?? 0);
+                const keyLine = mediaBody.split(/\r?\n/).find(line => line.startsWith('#EXT-X-KEY:') && /METHOD=AES-128/i.test(line));
+                let keyBytes = null;
+                if (keyLine) {
+                  const keyUri = keyLine.match(/URI=["']([^"']+)["']/i)?.[1];
+                  if (!keyUri) throw new Error('AES-128 playlist has no key URI');
+                  const keyResponse = await fetch(new URL(keyUri, mediaUrl).toString(), {
+                    headers, signal: AbortSignal.timeout(20000)
+                  });
+                  keyBytes = Buffer.from(await keyResponse.arrayBuffer());
+                  if (!keyResponse.ok || keyBytes.length !== 16) {
+                    throw new Error('AES-128 key HTTP ' + keyResponse.status + ' bytes=' + keyBytes.length);
+                  }
+                  console.log('AES-128 key fetched:', keyBytes.length, 'bytes');
+                }
+                const explicitIv = keyLine?.match(/\bIV=0x([0-9a-f]+)/i)?.[1] ?? null;
+                const ivFor = (sequence) => {
+                  if (explicitIv) return Buffer.from(explicitIv.padStart(32, '0').slice(-32), 'hex');
+                  const iv = Buffer.alloc(16);
+                  iv.writeBigUInt64BE(BigInt(sequence), 8);
+                  return iv;
+                };
                 console.log('HLS playlist base:', mediaUrl);
-                console.log('HLS first segment:', segmentUrl);
-                console.log('HLS media playlist sample:', mediaBody.slice(0, 500));
-                const segmentResponse = await fetch(segmentUrl, {
-                  headers: { ...headers, Range: 'bytes=0-8191' },
-                  signal: AbortSignal.timeout(20000)
-                });
-                const bytes = await readPrefix(segmentResponse, 8192);
-                const segmentType = (segmentResponse.headers.get('content-type') ?? '').toLowerCase();
-                const textPrefix = new TextDecoder().decode(bytes.slice(0, 160)).trimStart();
-                const looksLikeError = segmentType.includes('text/html') || segmentType.includes('application/json') || textPrefix.startsWith('<');
-                const tsPacket = bytes.length >= 188 && bytes[0] === 0x47;
-                const box = bytes.length >= 8 ? String.fromCharCode(...bytes.slice(4, 8)) : '';
-                const fmp4 = ['moof', 'styp', 'ftyp', 'mdat'].includes(box);
-                const okStatus = segmentResponse.ok || segmentResponse.status === 206;
-                ok = okStatus && bytes.length >= 100 && !looksLikeError && (tsPacket || fmp4);
-                detail = 'segment HTTP ' + segmentResponse.status + ' ' + segmentType +
-                  ' prefixBytes=' + bytes.length + ' ts=' + tsPacket + ' box=' + box;
+                console.log('HLS media segments to verify:', segmentUris.length, '| sequence:', mediaSequence);
+                let verifiedSegments = 0;
+                const segmentDetails = [];
+                for (let index = 0; index < segmentUris.length; index++) {
+                  const segmentUrl = new URL(segmentUris[index], mediaUrl).toString();
+                  const segmentResponse = await fetch(segmentUrl, {
+                    headers: { ...headers, Range: 'bytes=0-8191' },
+                    signal: AbortSignal.timeout(20000)
+                  });
+                  const encryptedBytes = Buffer.from(await readPrefix(segmentResponse, 8192));
+                  const segmentType = (segmentResponse.headers.get('content-type') ?? '').toLowerCase();
+                  const textPrefix = new TextDecoder().decode(encryptedBytes.subarray(0, 160)).trimStart();
+                  const looksLikeError = segmentType.includes('text/html') || segmentType.includes('application/json') || textPrefix.startsWith('<');
+                  let mediaBytes = encryptedBytes;
+                  if (keyBytes) {
+                    const alignedLength = encryptedBytes.length - (encryptedBytes.length % 16);
+                    const decipher = createDecipheriv('aes-128-cbc', keyBytes, ivFor(mediaSequence + index));
+                    decipher.setAutoPadding(false);
+                    mediaBytes = Buffer.concat([decipher.update(encryptedBytes.subarray(0, alignedLength))]);
+                  }
+                  const tsPacket = mediaBytes.length >= 188 && [0,188,376,564].every(offset => mediaBytes[offset] === 0x47);
+                  const box = mediaBytes.length >= 8 ? String.fromCharCode(...mediaBytes.subarray(4, 8)) : '';
+                  const fmp4 = ['moof', 'styp', 'ftyp', 'mdat'].includes(box);
+                  const okStatus = segmentResponse.ok || segmentResponse.status === 206;
+                  const segmentOk = okStatus && mediaBytes.length >= 100 && !looksLikeError && (tsPacket || fmp4);
+                  if (segmentOk) verifiedSegments++;
+                  segmentDetails.push('#' + (index + 1) + ' HTTP ' + segmentResponse.status +
+                    ' bytes=' + encryptedBytes.length + ' decrypted=' + mediaBytes.length +
+                    ' ts=' + tsPacket + ' box=' + box);
+                  console.log('HLS segment', index + 1, segmentOk ? 'CONTINUES' : 'FAILED', segmentDetails[index]);
+                }
+                ok = verifiedSegments === segmentUris.length && verifiedSegments >= 2;
+                detail = 'verified consecutive media segments=' + verifiedSegments + '/' + segmentUris.length +
+                  (keyBytes ? ' AES-128 decrypted' : ' clear');
               } else if (initial.ok && (type.includes('video/mp4') || type.includes('application/octet-stream') || initial.status === 206)) {
                 const bytes = await readPrefix(initial, 8192);
                 ok = bytes.length >= 12 && String.fromCharCode(...bytes.slice(4, 8)) === 'ftyp';
