@@ -178,7 +178,6 @@ describe("streamRoute", () => {
 
   it("filtra decoys, omite proveedores vacíos y cachea si hay streams reales", async () => {
     const { env } = envWithKv();
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).includes("segment.ts") ? new Response("segment", { status: 206, headers: { "Content-Type": "video/mp2t" } }) : new Response("#EXTM3U\n#EXTINF:4,\nsegment.ts", { status: 200, headers: { "Content-Type": "application/vnd.apple.mpegurl" } })));
     mockedGetStreams.mockResolvedValueOnce({
       streams: [
         { url: "https://cdn.example/real.m3u8", name: "Real", title: "▶ Provider [1080p · Audio: Spanish]" },
@@ -199,14 +198,12 @@ describe("streamRoute", () => {
       { url: "https://cdn.example/real.m3u8", name: "Real", title: "▶ Provider" },
     ]);
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
-    expect(kv.store.has("stream:v57:dlat:foo-1x1")).toBe(true);
-    expect(kv.ttls.get("stream:v57:dlat:foo-1x1")).toBe(120);
-    vi.unstubAllGlobals();
+    expect(kv.store.has("stream:v58:dlat:foo-1x1")).toBe(true);
+    expect(kv.ttls.get("stream:v58:dlat:foo-1x1")).toBe(120);
   });
 
   it("does not add quality or language labels to stream names", async () => {
     const { env } = envWithKv();
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("ftyp", { status: 206, headers: { "Content-Type": "video/mp4", "Content-Range": "bytes 0-3/100" } })));
     mockedGetStreams.mockResolvedValueOnce({
       streams: [{ url: "https://cdn.example/video.mp4", name: "OneTouch", title: "▶ OneTouch [720p] [Audio: Spanish]" }],
       sources: [],
@@ -215,24 +212,9 @@ describe("streamRoute", () => {
     const payload = (await res!.json()) as any;
     expect(payload.streams[0].name).toBe("OneTouch");
     expect(payload.streams[0].title).toBe("▶ OneTouch");
-    vi.unstubAllGlobals();
   });
 
-  it("omits HLS relays that return an error or an HTML player page", async () => {
-    const { env } = envWithKv();
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input).includes("good.m3u8")) return new Response("#EXTM3U\n#EXTINF:4,\nsegment.ts", { status: 200, headers: { "Content-Type": "application/vnd.apple.mpegurl" } });
-      if (String(input).includes("segment.ts")) return new Response("segment", { status: 206, headers: { "Content-Type": "video/mp2t" } });
-      return new Response("<html>player shell</html>", { status: 200, headers: { "Content-Type": "text/html" } });
-    }));
-    mockedGetStreams.mockResolvedValueOnce({ streams: [{ url: "https://cdn.example/good.m3u8", name: "Good" }, { url: "https://cdn.example/bad.m3u8", name: "Bad" }], sources: [] });
-    try {
-      const res = await streamRoute(url("/stream/series/dlat%3Aprobe.json"), env);
-      const payload: any = await res!.json();
-      expect(payload.streams.map((stream: any) => stream.name)).toEqual(["Good"]);
-    } finally { vi.unstubAllGlobals(); }
-  });
-  it("sin streams reales devuelve una lista vacía y no cachea", async () => {
+  it("omits external pages and unsupported non-media URLs", async () => {\n    const { env } = envWithKv();\n    mockedGetStreams.mockResolvedValueOnce({\n      streams: [\n        { url: "https://cdn.example/real.m3u8", name: "Real" },\n        { url: "https://player.example/embed.html", name: "Embed page" },\n        { externalUrl: "https://test-videos.co.uk/decoy.mp4", name: "External" },\n      ],\n      sources: [],\n    });\n    const res = await streamRoute(url("/stream/series/dlat%3Aprobe.json"), env);\n    expect((await res!.json()).streams.map((stream: any) => stream.name)).toEqual(["Real"]);\n  });\n  it("sin streams reales devuelve una lista vacía y no cachea", async () => {
     const { env } = envWithKv();
     mockedGetStreams.mockResolvedValueOnce({
       streams: [],
@@ -251,7 +233,7 @@ describe("streamRoute", () => {
   it("sirve de caché sin llamar a getStreams", async () => {
     const { env } = envWithKv();
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
-    kv.store.set("stream:v57:x", JSON.stringify({ streams: [{ url: "u" }] }));
+    kv.store.set("stream:v58:x", JSON.stringify({ streams: [{ url: "u" }] }));
     const res = await streamRoute(url("/stream/series/x.json"), env);
     expect(await res!.json()).toEqual({ streams: [{ url: "u" }] });
     expect(mockedGetStreams).not.toHaveBeenCalled();
