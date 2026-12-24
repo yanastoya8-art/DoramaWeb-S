@@ -3,6 +3,7 @@ import {
   decodeEmbedUrl,
   findMediaUrls,
   streamMediaInfo,
+  parseHlsMetadata,
   findMediaUrl,
   isDecoyUrl,
 } from "../../src/lib/extractors";
@@ -47,6 +48,20 @@ describe("extractors puros", () => {
     expect(streamMediaInfo("https://cdn.example/video.mp4", 'height:1080')).toEqual({ quality: "1080p", audioLanguage: "" });
     // Metadata elsewhere in the page must not be attributed to every URL.
     expect(findMediaUrls('quality:"1080p";"https://cdn.example/a.mp4";"https://cdn.example/b.mp4"').map(v => v.quality)).toEqual(["", ""]);
+  });
+
+  it("reads quality and audio language from the actual HLS master playlist", () => {
+    const master = [
+      "#EXTM3U",
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Spanish",LANGUAGE="es",DEFAULT=YES',
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en"',
+      '#EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=1280x720,AUDIO="aud"',
+      "720/index.m3u8",
+      '#EXT-X-STREAM-INF:BANDWIDTH=6200000,RESOLUTION=1920x1080,AUDIO="aud"',
+      "1080/index.m3u8",
+      '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Spanish",LANGUAGE="es"',
+    ].join("\n");
+    expect(parseHlsMetadata(master)).toEqual({ quality: "1080p", audioLanguage: "Spanish / English" });
   });
 
   it("findMediaUrl encuentra HLS y MP4 y salta señuelos", () => {
