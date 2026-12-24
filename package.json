@@ -12,10 +12,10 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "^4.0.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "@cloudflare/puppeteer": "^1.4.0"
   },
   "devDependencies": {
-    "@cloudflare/puppeteer": "^1.4.0",
     "@types/node": "^26.6.6",
     "vitest": "^5.1.2",
     "wrangler": "^4.67.1"
