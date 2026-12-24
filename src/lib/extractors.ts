@@ -360,9 +360,9 @@ function normalizeAudioLanguage(value: unknown): string {
 /** Read only explicit provider fields. URL paths are not reliable evidence
  * for quality, and generic language fields can describe subtitle tracks. */
 export function streamMediaInfo(_url: string, context = ""): { quality: string; audioLanguage: string } {
-  const qualityField = context.match(/["']?(?:quality|resolution|videoQuality|video_quality|maxHeight|height|video_resolution|videoResolution|res)["']?\s*[:=]\s*["']?([^"',}\]]{1,32})/i)?.[1];
+  const qualityField = context.match(/(?<![A-Za-z])["']?(?:quality|resolution|videoQuality|video_quality|maxHeight|height|video_resolution|videoResolution|res)["']?\s*[:=]\s*["']?([^"',}\]]{1,32})/i)?.[1];
   const quality = normalizeQuality(qualityField);
-  const audioField = context.match(/["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio_track|audioTrack|audio)["']?\s*[:=]\s*(?:["']([^"']+)["']|\[([^\]]+)\])/i);
+  const audioField = context.match(/(?<![A-Za-z])["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio_track|audioTrack|audio)["']?\s*[:=]\s*(?:["']([^"']+)["']|\[([^\]]+)\])/i);
   const audioRaw = audioField?.[1] || audioField?.[2] || "";
   const audioValues = audioRaw.split(/[,|]/).map((v) => normalizeAudioLanguage(v.replace(/["']/g, "").trim())).filter(Boolean);
   return { quality, audioLanguage: [...new Set(audioValues)].join(" / ") };
