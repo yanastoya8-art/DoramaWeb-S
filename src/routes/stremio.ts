@@ -117,7 +117,7 @@ async function isPlayableStream(stream: any): Promise<boolean> {
     if (!response.ok && response.status !== 206) { await response.body?.cancel().catch(() => {}); return false; }
     const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
     if (contentType === "text/html" || contentType.includes("json")) { await response.body?.cancel().catch(() => {}); return false; }
-    if (hls) return /^\\s*#EXTM3U(?:\\s|$)/i.test(await response.text());
+    if (hls) return /^\s*#EXTM3U(?:\s|$)/i.test(await response.text());
     const playable = contentType === "video/mp4" || contentType === "application/octet-stream";
     await response.body?.cancel().catch(() => {});
     return playable;
