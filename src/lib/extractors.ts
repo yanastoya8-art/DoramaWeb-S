@@ -655,7 +655,7 @@ export async function addEmbedStreams(args: {
   // Providers confirmed unplayable in live Stremio tests are deliberately
   // suppressed. Do not expose their browser-only embed pages as stream URLs.
   // This is a provider-level denylist, independent of the catalog source.
-  if (/uqload|morencius|lulustream|luluvdo|luluvido|luluvid|lulu\\.st|streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|loklok/i.test(embed)) {
+  if (/uqload|morencius|streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|loklok/i.test(embed)) {
     console.log("[streams] disabled unplayable provider: " + hostFromEmbed(embed));
     return true;
   }
@@ -708,59 +708,46 @@ export async function addEmbedStreams(args: {
     return false;
   }
 
-  // Resolve StreamWish/Lulu embeds on the Worker and relay the resulting
-  // playlist plus every variant, segment and key through the same origin.
-  // Avoid returning the Deno playlist as a second competing stream: its
-  // relative-URL and header behavior differed from the working Worker path.
-  if (STREAMWISH_HOSTS_RE.test(embed)) {
-    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
-    const isLulu = /lulustream|luluvdo|luluvido|luluvid|lulu\\.st/i.test(embed);
-    const title = isLulu ? "lulu" : "streamwish";
-    let media: { url: string; isHls: boolean } | null = null;
-    try {
-      const html = await fetchHtml(embed, env, {
-        allowShort: true,
-        requireMatch: (page) => !!findMediaUrl(page),
-      });
-      media = findMediaUrl(html);
-    } catch { /* try the host-specific static extractor below */ }
-    if (!media && !isLulu) {
-      try {
-        const master = await extractStreamwish(embed);
-        if (master) media = { url: master, isHls: true };
-      } catch { /* unavailable or expired embed */ }
-    }
-    if (media?.isHls) {
-      const target = new URL("/proxy/streamwish", workerBase);
-      target.searchParams.set("url", embed);
-      target.searchParams.set("format", "hls");
-      target.searchParams.set("media", media.url);
+  // Lulu is IP-sensitive: resolve and serve its HLS playlist and every
+  // child request through Deno's stable egress, keeping the original embed
+  // URL as Referer. Also publish the Worker resolver as a fallback.
+  if (/lulustream|luluvdo|luluvido|luluvid|lulu\\.st/i.test(embed)) {
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+    if (denoBase) {
+      const denoUrl = new URL("/streamwish", denoBase);
+      denoUrl.searchParams.set("url", embed);
       add({
-        url: target.toString(),
+        url: denoUrl.toString(),
         name: label + " HLS",
-        title: "▶ " + title + " — " + label + " [Worker]",
+        title: "▶ lulu — " + label + " [Deno]",
         behaviorHints: {
           notWebReady: false,
           filename: epSlug + ".m3u8",
-          bingeGroup: prefix + "-streamwish-worker",
-        },
-      });
-    } else if (media && !media.isHls) {
-      const target = new URL("/proxy/mp4", workerBase);
-      target.searchParams.set("url", media.url);
-      target.searchParams.set("ref", embed);
-      add({
-        url: target.toString(),
-        name: label + " MP4",
-        title: "▶ " + title + " — " + label + " [Worker]",
-        behaviorHints: {
-          notWebReady: false,
-          filename: epSlug + ".mp4",
-          bingeGroup: prefix + "-streamwish-worker",
+          bingeGroup: prefix + "-lulu-deno",
         },
       });
     }
-    // Never advertise a browser shell, deleted embed, or unresolved player as a stream.
+    if (workerBase) {
+      const workerUrl = new URL("/proxy/streamwish", workerBase);
+      workerUrl.searchParams.set("url", embed);
+      workerUrl.searchParams.set("format", "hls");
+      add({
+        url: workerUrl.toString(),
+        name: label + " HLS",
+        title: "▶ lulu — " + label + " [Worker fallback]",
+        behaviorHints: {
+          notWebReady: false,
+          filename: epSlug + ".m3u8",
+          bingeGroup: prefix + "-lulu-worker",
+        },
+      });
+    }
+    return true;
+  }
+
+  // StreamWish embeds are still disabled after live playback failures.
+  if (STREAMWISH_HOSTS_RE.test(embed)) {
+    console.log("[streams] disabled unplayable provider: " + hostFromEmbed(embed));
     return true;
   }
 
