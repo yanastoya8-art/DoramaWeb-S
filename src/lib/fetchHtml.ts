@@ -1,6 +1,6 @@
 import { Env } from "./types";
 import { anySignal, CHROME_HEADERS, CHROME_UA, netFetch, shortUrl } from "./http";
-import { browserRenderingReady, renderPage } from "./render";
+import { browserRenderingReady, renderPageDiagnostic } from "./render";
 import { CHALLENGE_HOSTS_RE } from "./hosts";
 
 // The target page does not exist upstream (404/410): retrying it through
@@ -60,6 +60,7 @@ export async function fetchHtml(
     return html;
   };
 
+  let browserRenderFailure = "";
   try {
     // Hosts de reto: la cascada completo es desperdicio (403 al instante /
     // timeouts de 8s en los proxies públicos). Directo con techo corto y, si
@@ -77,16 +78,19 @@ export async function fetchHtml(
         `[fetchHtml] challenge host ${host}, fast path sin proxies: ${shortUrl(url)}`
       );
       if (env && browserRenderingReady(env)) {
-        const html = await renderPage(url, env, {
-          wait: "load",
+        const rendered = await renderPageDiagnostic(url, env, {
+          wait: "domcontentloaded",
           timeoutMs: 16000,
           signal: controller.signal,
         });
+        const html = rendered.html;
         if (html && html.length >= MIN_LEN && (!opts?.requireMatch || opts.requireMatch(html))) {
           clearTimeout(globalTimer);
-          console.log(`[fetchHtml] render (challenge) for ${url}`);
+          console.log(`[fetchHtml] render (challenge) for ${host}, ${html.length} bytes`);
           return html;
         }
+        browserRenderFailure = rendered.error || "browser returned no matching player HTML";
+        console.error("[fetchHtml] browser render (challenge) failed", host, browserRenderFailure);
       }
       try {
         const html = await tryFetch(
@@ -139,16 +143,19 @@ export async function fetchHtml(
     }
 
     if (env && browserRenderingReady(env) && !controller.signal.aborted) {
-      const html = await renderPage(url, env, {
-        wait: "load",
+      const rendered = await renderPageDiagnostic(url, env, {
+        wait: "domcontentloaded",
         timeoutMs: 16000,
         signal: controller.signal,
       });
+      const html = rendered.html;
       if (html && html.length >= MIN_LEN && (!opts?.requireMatch || opts.requireMatch(html))) {
         clearTimeout(globalTimer);
-        console.log(`[fetchHtml] render for ${url}`);
+        console.log(`[fetchHtml] render for ${host}, ${html.length} bytes`);
         return html;
       }
+      browserRenderFailure = rendered.error || "browser returned no matching player HTML";
+      console.error("[fetchHtml] browser render failed", host, browserRenderFailure);
     }
 
     for (const [name, proxyUrl] of [
@@ -173,7 +180,7 @@ export async function fetchHtml(
       }
     }
 
-    throw new Error(`All fetch strategies failed for ${url}`);
+    throw new Error(`All fetch strategies failed for ${host || "embed"}${browserRenderFailure ? "; browser rendering: " + browserRenderFailure : ""}`);
   } finally {
     clearTimeout(globalTimer);
   }
