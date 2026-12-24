@@ -82,7 +82,7 @@ export function extractDoramaExpressEmbeds(html: string): string[] {
     const value = decodeEntities((raw || "").trim()).replace(/\\\//g, "/");
     if (!value) return;
     let url = value;
-    if (url.startsWith("//")) url = \`https:\${url}\`;
+    if (url.startsWith("//")) url = "https:" + url;
     if (!/^https?:\/\//i.test(url)) return;
     try {
       const parsed = new URL(url);
@@ -104,7 +104,7 @@ export function extractDoramaExpressEmbeds(html: string): string[] {
   for (const m of html.matchAll(/data-player=["']([^"']+)["']/gi)) add(m[1]);
   // Player providers may be serialized in scripts as escaped absolute URLs.
   const normalizedHtml = html.replace(/\\\//g, "/");
-  for (const m of normalizedHtml.matchAll(/https?:\/\/[^"'\\s<>]+/gi)) add(m[0]);
+  for (const m of normalizedHtml.matchAll(/https?:\/\/[^"'\s<>]+/gi)) add(m[0]);
   return [...found];
 }
 
