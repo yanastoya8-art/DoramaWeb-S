@@ -273,8 +273,8 @@ class KisskhSource extends SourceBase {
       const isHls = /\.m3u8/i.test(url);
       const mediaInfo = streamMediaInfo(url, resText);
       const playlistInfo = isHls ? await inspectHlsMetadata(url, KISSKH_BASE) : { quality: "", audioLanguage: "" };
-      const detectedQuality = mediaInfo.quality || playlistInfo.quality;
-      const detectedAudio = mediaInfo.audioLanguage || playlistInfo.audioLanguage;
+      const detectedQuality = playlistInfo.quality || mediaInfo.quality;
+      const detectedAudio = playlistInfo.audioLanguage || mediaInfo.audioLanguage;
       const infoParts = [detectedQuality, detectedAudio ? "Audio: " + detectedAudio : ""].filter(Boolean);
       const infoSuffix = infoParts.length ? " [" + infoParts.join(" · ") + "]" : "";
       if (isHls && denoBase) {
@@ -295,8 +295,8 @@ class KisskhSource extends SourceBase {
       } else if (isHls) {
         add({
           externalUrl: url,
-          name: "KissKH 🌐",
-          title: "🌐 HLS — KissKH",
+          name: `KissKH 🌐${infoSuffix}`,
+          title: `🌐 HLS — KissKH${infoSuffix}`,
         });
       } else {
         add({
