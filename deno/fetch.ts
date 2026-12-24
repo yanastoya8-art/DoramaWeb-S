@@ -203,10 +203,17 @@ async function resolveStreamwish(embedUrl: string): Promise<string | null> {
         signal: AbortSignal.timeout(15000),
       });
       if (r.ok) {
-        html = await r.text();
-        finalUrl = r.url || embed;
-        if (html.length > 500) {
-          if (i > 0) log("streamwish", "embed accepted fallback headers #" + (i + 1) + " (" + r.status + ", " + html.length + "B)");
+        const candidateHtml = await r.text();
+        if (candidateHtml.length > html.length) {
+          html = candidateHtml;
+          finalUrl = r.url || embed;
+        }
+        // Do not stop on a large anti-bot/interstitial page. Continue through
+        // the header variants unless the response looks like a real player.
+        if (/cdn-tnmr|\\.m3u8|sources?\\s*[:=]|jwplayer|eval\\s*\\(/i.test(candidateHtml)) {
+          if (i > 0) log("streamwish", "embed accepted fallback headers #" + (i + 1) + " (" + r.status + ", " + candidateHtml.length + "B)");
+          html = candidateHtml;
+          finalUrl = r.url || embed;
           break;
         }
       } else {
