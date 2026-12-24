@@ -393,8 +393,14 @@ export function parseHlsMetadata(playlist: string): { quality: string; audioLang
     };
     if (providerQuality && qualityHeight[providerQuality]) heights.push(qualityHeight[providerQuality]);
   }
-  const maxHeight = heights.length ? Math.max(...heights) : 0;
-  const quality = maxHeight ? (maxHeight >= 2160 ? "2160p" : maxHeight >= 1440 ? "1440p" : maxHeight >= 1080 ? "1080p" : maxHeight >= 720 ? "720p" : maxHeight >= 576 ? "576p" : maxHeight >= 480 ? "480p" : "360p") : "";
+  // A master playlist can advertise several renditions (e.g. 720p and
+  // 1080p), but Stremio's adaptive player may actually select a lower one.
+  // Reporting the maximum as if it were the delivered resolution is
+  // misleading. Only publish a fixed quality when every advertised variant
+  // agrees; otherwise leave the label blank.
+  const distinctHeights = [...new Set(heights.filter((height) => Number.isFinite(height) && height > 0))];
+  const fixedHeight = distinctHeights.length === 1 ? distinctHeights[0] : 0;
+  const quality = fixedHeight ? (fixedHeight >= 2160 ? "2160p" : fixedHeight >= 1440 ? "1440p" : fixedHeight >= 1080 ? "1080p" : fixedHeight >= 720 ? "720p" : fixedHeight >= 576 ? "576p" : fixedHeight >= 480 ? "480p" : "360p") : "";
   const languageNames: Record<string, string> = {
     es: "Spanish", spa: "Spanish", "es-es": "Spanish", "es-419": "Spanish",
     español: "Spanish", castellano: "Spanish", latino: "Spanish (Latino)", spanish: "Spanish",
