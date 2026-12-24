@@ -69,6 +69,13 @@ describe("extractors puros", () => {
       isHls: false,
     });
 
+    // Some newer players serialize the same source array as JSON with quoted
+    // property names; format can be signalled by MIME type without an extension.
+    expect(findMediaUrl('{"sources":[{"file":"https://cdn.loklok.test/token/master","type":"application/vnd.apple.mpegurl"}]}')).toEqual({
+      url: "https://cdn.loklok.test/token/master",
+      isHls: true,
+    });
+
     expect(findMediaUrl('player.setup({sources:[{file:"https://cdn.uqload.test/token/abc",type:"application/x-mpegURL"}]})')).toEqual({
       url: "https://cdn.uqload.test/token/abc",
       isHls: true,
