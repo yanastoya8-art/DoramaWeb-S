@@ -11,6 +11,28 @@ export const CHALLENGE_HOSTS_RE =
 export const STREAMWISH_HOSTS_RE =
   /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|luluvid|lulu\.st|luplaylu/i;
 
+/** LuluStream's legacy aliases now redirect to its current luplaylu.com host.
+ * Normalize by parsed hostname (not string-prefix matching) so every route,
+ * including already-percent-decoded Stremio query values, uses the same host. */
+export function normalizeLuluEmbedUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase().replace(/^www\\./, "");
+    if (new Set([
+      "luluvdo.com",
+      "luluvido.com",
+      "luluvid.com",
+      "lulustream.com",
+      "lulu.st",
+    ]).has(host)) {
+      parsed.hostname = "luplaylu.com";
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 /**.Hosts de la família Dood (do7go/playmogo/dood*): NO son StreamWish — sirven
  * un MP4 progresivo vía pass_md5 y el gate del MP4 es Referer (no IP-bound).
  * Se resuelven con extractDood (src/extractors.ts) y se relayan por /mp4 en el

@@ -2,6 +2,7 @@ import { extractStreamwish, findMediaUrl } from "../lib/extractors";
 import { fetchHtml } from "../lib/fetchHtml";
 import type { Env } from "../lib/types";
 import { CHROME_UA, MOBILE_UA, netFetch } from "../lib/http";
+import { normalizeLuluEmbedUrl } from "../lib/hosts";
 
 const EMBED_HOST_RE =
   /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|filemoon|earnvid|morencius|bysevepoin|abyss|odnoklassniki|ok\.ru|uqload|lulustream|luluvdo|luluvido|luluvid|lulu\.st|luplaylu|dood|do7go|playmogo|ds2play|dsvplay|mp4upload|hexload|savefiles|streamhls|pixeldrain|kisskh\.org|onetouchtv\.xyz|pandrama\.(?:vip|tv)|loklok/i;
@@ -338,7 +339,7 @@ export async function proxyMp4(request: Request, url: URL): Promise<Response> {
 /** Resolve supported embed pages, preferring HLS and falling back to direct
  * MP4 passthrough when the extractor identifies a progressive MP4 URL. */
 export async function proxyStreamwish(request: Request, url: URL, env?: Env): Promise<Response> {
-  const embed = (url.searchParams.get("url") || "").replace(/^https?:\/\/(?:www\.)?(?:luluvdo|luluvido|luluvid|lulustream)\.com(?=\/)/i, "https://luplaylu.com");
+  const embed = normalizeLuluEmbedUrl(url.searchParams.get("url") || "");
   let parsed: URL;
   try {
     parsed = new URL(embed);

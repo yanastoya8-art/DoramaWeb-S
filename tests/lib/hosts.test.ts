@@ -6,6 +6,7 @@ import {
   STREAMWISH_HOSTS_RE,
   denoBaseFromEnv,
   hostFromEmbed,
+  normalizeLuluEmbedUrl,
 } from "../../src/lib/hosts";
 import type { Env } from "../../src/lib/types";
 
@@ -33,7 +34,17 @@ describe("hosts", () => {
     expect(STREAMWISH_HOSTS_RE.test("example.com")).toBe(false);
   });
 
-  it("DOOD_HOSTS_RE acepta la familia Dood", () => {
+  it("normaliza los alias de Lulu al dominio actual sin alterar el código", () => {
+    for (const host of ["luluvdo.com", "luluvido.com", "luluvid.com", "lulustream.com", "lulu.st"]) {
+      expect(normalizeLuluEmbedUrl("https://www." + host + "/e/abc123"))
+        .toBe("https://luplaylu.com/e/abc123");
+    }
+    expect(normalizeLuluEmbedUrl("https://luplaylu.com/e/abc123"))
+      .toBe("https://luplaylu.com/e/abc123");
+    expect(normalizeLuluEmbedUrl("not-a-url")).toBe("not-a-url");
+  });
+
+  it("DOOD_HOSTS_RE acepta la familia Dood", () =>
     for (const host of [
       "do7go.com",
       "playmogo.com",
