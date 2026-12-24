@@ -2,6 +2,7 @@ import { extractStreamwish, findMediaUrl } from "../lib/extractors";
 import { fetchHtml } from "../lib/fetchHtml";
 import type { Env } from "../lib/types";
 import { CHROME_UA, MOBILE_UA, netFetch } from "../lib/http";
+import { renderPage } from "../lib/render";
 
 const EMBED_HOST_RE =
   /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|filemoon|earnvid|morencius|bysevepoin|abyss|odnoklassniki|ok\.ru|uqload|lulustream|luluvdo|luluvido|luluvid|lulu\.st|dood|do7go|playmogo|ds2play|dsvplay|mp4upload|hexload|savefiles|streamhls|pixeldrain|kisskh\.org|onetouchtv\.xyz|pandrama\.(?:vip|tv)|loklok/i;
@@ -312,6 +313,10 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
     return new Response("Embed host not allowed", { status: 403 });
   }
   let media: { url: string; isHls: boolean } | null = null;
+  const suppliedMedia = url.searchParams.get("media");
+  if (suppliedMedia && validPublicMediaUrl(suppliedMedia)) {
+    media = { url: suppliedMedia, isHls: true };
+  }
   // The packed-JS extractor is specific to StreamWish/Lulu mirrors. Running
   // it against unrelated hosts (OK.ru, Filemoon, Morencius, Abyss, Uqload)
   // can misread unrelated page scripts as a StreamWish playlist.
@@ -320,10 +325,22 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
   // StreamWish-only HLS shortcut. Some mirrors expose both a preview HLS URL
   // and the actual progressive MP4; preferring the first .m3u8 match labels
   // the wrong asset as the episode and causes Stremio decoder failures.
-  try {
-    const html = await fetchHtml(embed, env, { allowShort: true });
-    media = findMediaUrl(html);
-  } catch { /* try the host-specific resolver below */ }
+  if (!media) {
+    try {
+      const html = await fetchHtml(embed, env, { allowShort: true });
+      media = findMediaUrl(html);
+    } catch { /* try the host-specific resolver below */ }
+  }
+  if (!media && env) {
+    try {
+      const rendered = await renderPage(embed, env, {
+        referer: embed,
+        wait: "networkidle2",
+        timeoutMs: 15000,
+      });
+      media = findMediaUrl(rendered || "");
+    } catch { /* try the host-specific resolver below */ }
+  }
   if (!media && streamwishHost) {
     const master = await extractStreamwish(embed);
     if (master) media = { url: master, isHls: true };
