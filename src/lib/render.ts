@@ -7,7 +7,7 @@ export function browserRenderingReady(env: Env): boolean {
   );
 }
 
-export async function renderPage(
+export async function renderPageDiagnostic(
   url: string,
   env: Env,
   opts: {
@@ -15,17 +15,15 @@ export async function renderPage(
     wait?: "load" | "domcontentloaded" | "networkidle0" | "networkidle2";
     timeoutMs?: number;
     waitForSelector?: string;
-    /** Señal externa (p.ej. el techo global de fetchHtml): cancela el POST
-     *  de render en vuelo, además del timeout interno. */
     signal?: AbortSignal;
-    /** Cookies estructuradas (goplay.su exige jar HttpOnly en Chrome real:
-     *  su wall rechaza todo client que no sea navegador). */
     cookies?: { name: string; value: string; domain: string; path?: string }[];
   } = {}
-): Promise<string | null> {
+): Promise<{ html: string | null; status: number | null; error: string | null; bodySnippet: string }> {
   const acct = (env.CF_ACCOUNT_ID || "").trim();
   const token = (env.CF_API_TOKEN || "").trim();
-  if (!acct || !token) return null;
+  if (!acct || !token) {
+    return { html: null, status: null, error: "CF_ACCOUNT_ID or CF_API_TOKEN is missing", bodySnippet: "" };
+  }
   const timeoutMs = opts.timeoutMs ?? 20000;
   try {
     const body: Record<string, unknown> = {
@@ -65,18 +63,50 @@ export async function renderPage(
         signal: anySignal(AbortSignal.timeout(timeoutMs), opts.signal),
       }
     );
-    if (!r.ok) return null;
-    const data: any = await r.json();
-    const html =
-      typeof data?.result === "string"
-        ? data.result
-        : data?.result?.html || "";
-    return html && html.length > 200 ? html : null;
-  } catch {
-    return null;
+    const responseBody = await r.text();
+    if (!r.ok) {
+      return {
+        html: null,
+        status: r.status,
+        error: "Browser Rendering API returned HTTP " + r.status,
+        bodySnippet: responseBody.slice(0, 1000),
+      };
+    }
+    let data: any;
+    try { data = JSON.parse(responseBody); }
+    catch {
+      return { html: null, status: r.status, error: "Browser Rendering API returned invalid JSON", bodySnippet: responseBody.slice(0, 1000) };
+    }
+    const html = typeof data?.result === "string" ? data.result : data?.result?.html || "";
+    if (!html || html.length <= 200) {
+      return {
+        html: null,
+        status: r.status,
+        error: data?.errors?.[0]?.message || "Browser Rendering returned empty HTML",
+        bodySnippet: responseBody.slice(0, 1000),
+      };
+    }
+    return { html, status: r.status, error: null, bodySnippet: "" };
+  } catch (e) {
+    return { html: null, status: null, error: String(e).slice(0, 500), bodySnippet: "" };
   }
 }
 
+export async function renderPage(
+  url: string,
+  env: Env,
+  opts: {
+    referer?: string;
+    wait?: "load" | "domcontentloaded" | "networkidle0" | "networkidle2";
+    timeoutMs?: number;
+    waitForSelector?: string;
+    signal?: AbortSignal;
+    cookies?: { name: string; value: string; domain: string; path?: string }[];
+  } = {}
+): Promise<string | null> {
+  const result = await renderPageDiagnostic(url, env, opts);
+  return result.html;
+}
 export function isCfChallenge(body: string): boolean {
   return /<title>Just a moment|_cf_chl_opt|__cf_chl_|challenge-platform|cf-browser-verification/i.test(
     body
