@@ -21,6 +21,7 @@ async function renderWithBrowserBinding(
     wait?: "load" | "domcontentloaded" | "networkidle0" | "networkidle2";
     timeoutMs?: number;
     waitForSelector?: string;
+    clickText?: string[];
     signal?: AbortSignal;
     cookies?: { name: string; value: string; domain: string; path?: string }[];
   }
@@ -44,6 +45,7 @@ async function renderWithBrowserBindingLocked(
     wait?: "load" | "domcontentloaded" | "networkidle0" | "networkidle2";
     timeoutMs?: number;
     waitForSelector?: string;
+    clickText?: string[];
     signal?: AbortSignal;
     cookies?: { name: string; value: string; domain: string; path?: string }[];
   }
@@ -114,9 +116,34 @@ async function renderWithBrowserBindingLocked(
       try { await page.waitForSelector(opts.waitForSelector, { timeout: 5000 }); }
       catch { /* player may expose its source without this selector */ }
     }
+    // Some episode sites load provider URLs only after their server tab is
+    // clicked. Click only the requested labels, keep navigation in this page,
+    // and capture iframe/data URLs after each selection.
+    if (opts.clickText?.length) {
+      const selectedUrls = await page.evaluate(async (labels: string[]) => {
+        const found: string[] = [];
+        const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+        for (const label of labels) {
+          const nodes = Array.from(document.querySelectorAll<HTMLElement>("button, a, [role='button'], .ypp-card, .ypp-src"));
+          const target = nodes.find((node) => (node.innerText || node.textContent || "").trim().toLowerCase().includes(label.toLowerCase()));
+          if (!target) continue;
+          target.setAttribute("target", "_self");
+          target.click();
+          await wait(900);
+          for (const el of Array.from(document.querySelectorAll<HTMLElement>("iframe[src], video[src], video source[src], [data-url], [data-link], [data-src]"))) {
+            for (const attr of ["src", "data-url", "data-link", "data-src"]) {
+              const value = el.getAttribute(attr);
+              if (value) found.push(value);
+            }
+          }
+        }
+        return found;
+      }, opts.clickText);
+      for (const selectedUrl of selectedUrls) captured.add(selectedUrl);
+    }
     // Lulu's anti-bot interstitial and JWPlayer bootstrap can settle after
     // DOMContentLoaded. Give the real browser a short bounded window to
-    // execute the player and capture its signed HLS master request.
+    // execute the player and capture its signed media request.
     await page.evaluate(() => {
       const w = window as any;
       try {
@@ -171,6 +198,7 @@ export async function renderPageDiagnostic(
     wait?: "load" | "domcontentloaded" | "networkidle0" | "networkidle2";
     timeoutMs?: number;
     waitForSelector?: string;
+    clickText?: string[];
     signal?: AbortSignal;
     cookies?: { name: string; value: string; domain: string; path?: string }[];
   } = {}
@@ -284,6 +312,7 @@ export async function renderPage(
     wait?: "load" | "domcontentloaded" | "networkidle0" | "networkidle2";
     timeoutMs?: number;
     waitForSelector?: string;
+    clickText?: string[];
     signal?: AbortSignal;
     cookies?: { name: string; value: string; domain: string; path?: string }[];
   } = {}
