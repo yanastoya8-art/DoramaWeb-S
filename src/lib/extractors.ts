@@ -711,8 +711,8 @@ export async function addEmbedStreams(args: {
   // Lulu is IP-sensitive: resolve and serve its HLS playlist and every
   // child request through Deno's stable egress, keeping the original embed
   // URL as Referer. Also publish the Worker resolver as a fallback.
-  if (/lulustream|luluvdo|luluvido|luluvid|lulu\\.st/i.test(embed)) {
-    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+  if (/lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(embed)) {
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
     if (denoBase) {
       const denoUrl = new URL("/streamwish", denoBase);
       denoUrl.searchParams.set("url", embed);
@@ -876,7 +876,7 @@ export async function addEmbedStreams(args: {
       if (media) {
         // Uqload commonly exposes only a generic master.m3u8 URL; its
         // quality/audio details live in the playlist, not the embed HTML.
-        const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
         const ext = media.isHls ? "m3u8" : "mp4";
         const target = new URL(media.isHls ? "/proxy/m3u8" : "/proxy/mp4", workerBase);
         target.searchParams.set("url", media.url);
@@ -912,7 +912,7 @@ export async function addEmbedStreams(args: {
       media = findMediaUrl(html);
     } catch { /* do not publish an embed shell as a playable stream */ }
     if (media?.isHls) {
-      const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
       const target = new URL("/proxy/streamwish", workerBase);
       target.searchParams.set("url", embed);
       target.searchParams.set("format", "hls");
@@ -962,7 +962,7 @@ export async function addEmbedStreams(args: {
       const inspectedItems = await Promise.all(mediaItems.map(async (media) => {
         return media;
       }));
-      const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
       for (let index = 0; index < inspectedItems.length; index++) {
         const media = inspectedItems[index];
         const route = media.isHls ? "/proxy/m3u8" : "/proxy/mp4";
