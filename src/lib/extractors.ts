@@ -482,21 +482,7 @@ export async function addEmbedStreams(args: {
         renderedMedia = findMediaUrl(rendered || "");
       } catch { /* keep the existing provider resolvers as fallback */ }
     }
-    // The Deno relay has provider-specific handling for FileLions/Lulu:
-    // embed Referer is preserved for the playlist and every CDN segment.
-    // Keep the Worker resolver as an independent fallback path.
-    if (denoBase) {
-      add({
-        url: `${denoBase}/streamwish?url=${encodeURIComponent(embed)}${renderedMedia?.isHls ? `&media=${encodeURIComponent(renderedMedia.url)}` : ""}`,
-        name: `${label} HLS`,
-        title: `▶ ${title} — ${label} [Deno]`,
-        behaviorHints: {
-          notWebReady: false,
-          filename: `${epSlug}.m3u8`,
-          bingeGroup: `${prefix}-streamwish-deno`,
-        },
-      });
-    }
+    // Use the Worker resolver; the linked Deno Deploy project is not accepting new deployments.
     add({
       url: `${workerBase}/proxy/streamwish?url=${encodeURIComponent(embed)}&format=hls${renderedMedia?.isHls ? `&media=${encodeURIComponent(renderedMedia.url)}` : ""}`,
       name: `${label} HLS`,
@@ -673,21 +659,6 @@ export async function addEmbedStreams(args: {
         });
         renderedMedia = findMediaUrl(rendered || "");
       } catch { /* use the Deno-side resolver as fallback */ }
-    }
-    if (denoBase) {
-      const target = new URL("/morencius", denoBase);
-      target.searchParams.set("url", embed);
-      if (renderedMedia?.isHls) target.searchParams.set("media", renderedMedia.url);
-      add({
-        url: target.toString(),
-        name: label + " HLS",
-        title: "▶ morencius — " + label + " [Deno]",
-        behaviorHints: {
-          notWebReady: false,
-          filename: epSlug + ".m3u8",
-          bingeGroup: prefix + "-morencius-deno",
-        },
-      });
     }
     const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
     const workerTarget = new URL("/proxy/streamwish", workerBase);
