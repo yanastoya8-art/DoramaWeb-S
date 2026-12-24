@@ -8,7 +8,7 @@ import { MANIFEST } from "../src/manifest";
 
 describe("registry y manifest", () => {
   it("prefijos y catalogId únicos y contrato completo en cada fuente", () => {
-    expect(SOURCES.length).toBeGreaterThan(0);
+    expect(SOURCES.map((s) => s.prefix).sort()).toEqual(["dexpress", "kisskh"]);
     const prefixes = SOURCES.map((s) => s.prefix);
     expect(new Set(prefixes).size).toBe(prefixes.length);
     const catalogIds = SOURCES.map((s) => s.catalogId);
@@ -31,8 +31,10 @@ describe("registry y manifest", () => {
       expect(sourceByPrefix(s.prefix)).toBe(s);
     }
     expect(sourceByPrefix("noexiste")).toBeUndefined();
-    // DoramaExpress is a first-class active source, not merely an unregistered scraper.
+    // Only KissKH and DoramaExpress remain active; every other source is excluded from discovery.
+    expect(sourceByPrefix("kisskh")?.label).toBe("KissKH");
     expect(sourceByPrefix("dexpress")?.label).toBe("DoramaExpress");
+    for (const disabled of ["dlat", "dplay", "kplay", "dflix", "tudorama", "dyt", "dsub", "yandi", "onetouch", "kissasia", "korg", "kclub", "gplay"]) expect(sourceByPrefix(disabled)).toBeUndefined();
     expect(DIRECTORY_SOURCES.some((source) => source.name === "dexpress")).toBe(true);
   });
 
