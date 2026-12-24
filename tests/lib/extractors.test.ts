@@ -52,6 +52,9 @@ describe("extractors puros", () => {
     expect(streamMediaInfo("https://cdn.example/master.m3u8", '{"lang":"es"}')).toEqual({ quality: "", audioLanguage: "Spanish" });
     expect(streamMediaInfo("https://cdn.example/video.mp4", '{"language":"English","resolution":"1080p"}')).toEqual({ quality: "1080p", audioLanguage: "English" });
     expect(streamMediaInfo("https://cdn.example/video.mp4", '{"subtitleLanguage":"Spanish"}')).toEqual({ quality: "", audioLanguage: "" });
+    expect(streamMediaInfo("https://cdn.example/video.mp4", '{"audioLanguage":"es","audioTrackLanguage":"en"}')).toEqual({ quality: "", audioLanguage: "Spanish / English" });
+    expect(streamMediaInfo("https://cdn.example/video.mp4", '{"subtitle":{"language":"es"}}')).toEqual({ quality: "", audioLanguage: "" });
+    expect(streamMediaInfo("https://cdn.example/video.mp4", '{"lang":["es","en"]}')).toEqual({ quality: "", audioLanguage: "Spanish / English" });
     // Metadata elsewhere in the page must not be attributed to every URL.
     expect(findMediaUrls('quality:"1080p";"https://cdn.example/a.mp4";"https://cdn.example/b.mp4"').map(v => v.quality)).toEqual(["", ""]);
   });
