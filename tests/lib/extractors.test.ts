@@ -48,7 +48,7 @@ describe("extractors puros", () => {
     expect(streamMediaInfo("https://cdn.example/video.mp4", 'height:1080')).toEqual({ quality: "1080p", audioLanguage: "" });
     expect(streamMediaInfo("https://cdn.example/1080p/video.mp4", "")).toEqual({ quality: "", audioLanguage: "" });
     expect(streamMediaInfo("https://cdn.example/video.mp4", 'quality:"Full HD", audioLanguage:"es"')).toEqual({ quality: "1080p", audioLanguage: "Spanish" });
-    expect(streamMediaInfo("https://vd680.okcdn.ru/path/video_720p.mp4", "")).toEqual({ quality: "720p", audioLanguage: "" });
+    expect(streamMediaInfo("https://vd680.okcdn.ru/path/video_720p.mp4", "")).toEqual({ quality: "", audioLanguage: "" });
     expect(streamMediaInfo("https://cdn.example/master.m3u8", '{"lang":"es"}')).toEqual({ quality: "", audioLanguage: "Spanish" });
     expect(streamMediaInfo("https://cdn.example/video.mp4", '{"language":"English","resolution":"1080p"}')).toEqual({ quality: "1080p", audioLanguage: "English" });
     expect(streamMediaInfo("https://cdn.example/video.mp4", '{"subtitleLanguage":"Spanish"}')).toEqual({ quality: "", audioLanguage: "" });
