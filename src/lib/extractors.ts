@@ -286,7 +286,17 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
     )) add(match[1]);
     for (const match of unpacked.matchAll(/(?:https?:)?\/\/[^"'\s<>]+/gi)) add(match[0]);
 
-    const unique = [...new Set(candidates)];
+    // Prefer a URL explicitly declared as a player source over incidental
+    // CDN URLs found elsewhere in packed scripts (previews, thumbnails and
+    // analytics endpoints can also contain media-like hostnames).
+    const structured: string[] = [];
+    for (const match of unpacked.matchAll(
+      /(?:file|hlsUrl|playlist|source|src)\\s*[:=]\\s*["'](https?:[^"']+)["']/gi
+    )) {
+      const value = match[1].replace(/\\\\\\//g, "/").replace(/&amp;/gi, "&");
+      if (/\\.m3u8(?:$|[?#])/i.test(value)) structured.push(value);
+    }
+    const unique = [...new Set([...structured, ...candidates])];
     if (!unique.length) {
       console.error(
         "[streamwish] no allowed CDN URL",
@@ -299,8 +309,13 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
       );
       return null;
     }
-    diagnostic("resolved " + unique.length + " CDN candidate(s)");
-    return unique[0];
+    const master = unique.find((value) => /\\.m3u8(?:$|[?#])/i.test(value));
+    if (!master) {
+      diagnostic("player configuration contained no explicit HLS master playlist");
+      return null;
+    }
+    diagnostic("resolved " + unique.length + " CDN candidate(s); selected structured HLS master");
+    return master;
   } catch (error) {
     diagnostic("extractor threw: " + String(error).slice(0, 160));
     return null;
