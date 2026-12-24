@@ -304,15 +304,15 @@ function decodeHtmlEntitiesForMedia(value: string): string {
 }
 
 function mediaFromSourcesArray(source: string): { url: string; isHls: boolean } | null {
-  const match = source.match(/\bsources\s*[:=]\s*(\[[\s\S]*?\])(?=\s*[,;)}]|$)/i);
+  const match = source.match(/["']?sources["']?\s*[:=]\s*(\[[\s\S]*?\])(?=\s*[,;)}]|$)/i);
   if (!match) return null;
   const block = match[1];
   const objects = [...block.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]);
   const candidates: { url: string; isHls: boolean }[] = [];
   for (const object of objects) {
-    const url = object.match(/(?:file|src|url)\s*:\s*["']([^"']+)["']/i)?.[1];
+    const url = object.match(/["']?(?:file|src|url)["']?\s*:\s*["']([^"']+)["']/i)?.[1];
     if (!url || !/^https?:\/\//i.test(url) || isDecoyUrl(url)) continue;
-    const type = object.match(/type\s*:\s*["']([^"']+)["']/i)?.[1]?.toLowerCase() || "";
+    const type = object.match(/["']?type["']?\s*:\s*["']([^"']+)["']/i)?.[1]?.toLowerCase() || "";
     const isHls = /\.m3u8(?:$|[?#])/i.test(url) || /mpegurl|m3u8|hls/.test(type);
     const isMp4 = /\.mp4(?:$|[?#])/i.test(url) || /video\/mp4/.test(type);
     if (isHls || isMp4) candidates.push({ url, isHls });
