@@ -618,7 +618,7 @@ export class OneTouchSource extends SourceBase {
         const playableUrl = playlistUrl.toString();
         add({
           url: playableUrl,
-          name: `OneTouch (${serverName})`,
+          name: `OneTouch (${serverName})${detectedQuality}${detectedAudio}`,
           title: `▶ OneTouch — ${serverName}${detectedQuality}${detectedAudio}`,
           behaviorHints: {
             notWebReady: false,
@@ -638,7 +638,7 @@ export class OneTouchSource extends SourceBase {
         relay.searchParams.set("ref", SITE_URL);
         add({
           url: relay.toString(),
-          name: `OneTouch (${serverName})`,
+          name: `OneTouch (${serverName})${quality}${audio}`,
           title: `▶ OneTouch — ${serverName}${quality}${audio}`,
           behaviorHints: { notWebReady: false, filename: `${identifier}-${playId}.mp4`, bingeGroup: `onetouch-${serverName}` },
           ...(subtitles.length ? { subtitles } : {}),
