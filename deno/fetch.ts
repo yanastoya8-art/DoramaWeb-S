@@ -206,11 +206,18 @@ async function resolveStreamwish(embedUrl: string): Promise<{ url: string; embed
   try {
     for (const embed of embeds) {
       const origin = new URL(embed).origin;
-      const attempts: Record<string, string>[] = [
-        { "User-Agent": CHROME_UA, "Referer": embed, "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
-        { "User-Agent": CHROME_UA, "Referer": origin + "/", "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
-        { "User-Agent": MOBILE_UA, "Referer": origin + "/", "Accept": "text/html,application/xhtml+xml,*/*;q=0.8" },
-      ];
+      const attempts: Record<string, string>[] = isLulu
+        ? [
+            // Lulu signs HLS URLs against the browser identity. Keep UA and
+            // Accept-Language consistent from embed resolution through segments.
+            { "User-Agent": CHROME_UA, "Accept-Language": "es-MX,es;q=0.9,en-US;q=0.8,en;q=0.7", "Referer": embed, "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
+            { "User-Agent": CHROME_UA, "Accept-Language": "es-MX,es;q=0.9,en-US;q=0.8,en;q=0.7", "Referer": origin + "/", "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
+          ]
+        : [
+            { "User-Agent": CHROME_UA, "Referer": embed, "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
+            { "User-Agent": CHROME_UA, "Referer": origin + "/", "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
+            { "User-Agent": MOBILE_UA, "Referer": origin + "/", "Accept": "text/html,application/xhtml+xml,*/*;q=0.8" },
+          ];
       for (let i = 0; i < attempts.length; i++) {
         try {
           const r = await fetch(embed, {
@@ -322,18 +329,21 @@ async function handleStreamwish(embedUrl: string, selfBase: string, suppliedMast
     const attempts: Record<string, string>[] = [
       {
         "User-Agent": CHROME_UA,
+        "Accept-Language": "es-MX,es;q=0.9,en-US;q=0.8,en;q=0.7",
         "Referer": hlsReferer,
         "Origin": embedOrigin,
         "Accept": "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
       },
       {
         "User-Agent": CHROME_UA,
+        "Accept-Language": "es-MX,es;q=0.9,en-US;q=0.8,en;q=0.7",
         "Referer": embedOrigin + "/",
         "Origin": embedOrigin,
         "Accept": "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
       },
       {
         "User-Agent": CHROME_UA,
+        "Accept-Language": "es-MX,es;q=0.9,en-US;q=0.8,en;q=0.7",
         "Referer": hlsReferer,
         "Accept": "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
       },
@@ -632,12 +642,20 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
   const t0 = performance.now();
   const method = req?.method === "HEAD" ? "HEAD" : "GET";
   const range = req?.headers.get("Range");
+  const hlsReferer = referer || STREAMHLS_REFERER;
+  const isLuluRequest = (() => {
+    try {
+      return /(^|\.)(?:luplaylu\.com|lulustream\.com|luluvid\.com|luluvdo\.com|luluvido\.com|lulu\.st)$/i.test(new URL(hlsReferer).hostname);
+    } catch { return false; }
+  })();
   const tryHeaders = (ua: string): Record<string, string> => {
     const headers: Record<string, string> = {
-      "User-Agent": ua,
-      "Referer": referer || STREAMHLS_REFERER,
-      "Origin": new URL(referer || STREAMHLS_REFERER).origin,
+      // Do not change the browser identity halfway through a Lulu HLS session.
+      "User-Agent": isLuluRequest ? CHROME_UA : ua,
+      "Referer": hlsReferer,
+      "Origin": new URL(hlsReferer).origin,
     };
+    if (isLuluRequest) headers["Accept-Language"] = "es-MX,es;q=0.9,en-US;q=0.8,en;q=0.7";
     if (range) headers.Range = range;
     return headers;
   };
