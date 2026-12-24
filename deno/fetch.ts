@@ -183,10 +183,10 @@ function unpackPacker(source: string): string | null {
 
 // Resolve a StreamWish /e/ embed to its HLS master (token bound to this Deno IP).
 async function resolveStreamwish(embedUrl: string): Promise<{ url: string; embedUrl: string } | null> {
-  const normalized = embedUrl
-    .replace(/^https?:\/\/(?:www\.)?(?:luluvdo|luluvido|luluvid|lulustream)\.com(?=\/)/i, "https://luplaylu.com")
-    .replace(/^https?:\/\/www\.lulu\.st(?=\/)/i, "https://luplaylu.com")
-    .replace(/\/(?:f|d|v)\/([a-z0-9-]+)/i, "/e/$1");
+  // Preserve the exact provider hostname supplied by the catalogue.
+  // Lulu aliases can have different DNS/edge availability; canonicalizing
+  // everything to luplaylu.com made Deno's upstream fetch fail before parsing.
+  const normalized = embedUrl.replace(/\/(?:f|d|v)\/([a-z0-9-]+)/i, "/e/$1");
   let parsed: URL;
   try { parsed = new URL(normalized); } catch { return null; }
   const isLulu = /(^|\.)(?:lulustream\.com|luluvid\.com|luluvdo\.com|luluvido\.com|lulu\.st|luplaylu\.com)$/i.test(parsed.hostname);
@@ -357,7 +357,7 @@ async function handleStreamwish(embedUrl: string, selfBase: string, suppliedMast
   } catch {
     return jsonError("invalid resolved media url", 400);
   }
-  const hlsReferer = embedUrl.replace(/^https?:\/\/(?:www\.)?(?:luluvdo|luluvido|luluvid|lulustream)\.com(?=\/)/i, "https://luplaylu.com").replace(/^https?:\/\/www\.lulu\.st(?=\/)/i, "https://luplaylu.com");
+  const hlsReferer = embedUrl;
   const embedOrigin = new URL(hlsReferer).origin;
   const t0 = performance.now();
   try {
