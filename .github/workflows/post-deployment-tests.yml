@@ -82,7 +82,7 @@ jobs:
             console.log('Additional stream cache invalidated:', episodeId, JSON.stringify(clearResult));
             const episodeResult = await get('/stream/series/' + encodeURIComponent(episodeId) + '.json');
             const luluStreams = (episodeResult.streams || []).filter(s =>
-              /lulu/i.test(s.title || '') && typeof s.url === 'string' && /^https?:\\/\\//i.test(s.url)
+              /lulu/i.test(s.title || '') && typeof s.url === 'string' && (s.url.startsWith('https://') || s.url.startsWith('http://'))
             );
             console.log('Additional Lulu candidates:', episodeId, luluStreams.length,
               JSON.stringify(luluStreams.map(s => ({title:s.title, url:s.url}))));
