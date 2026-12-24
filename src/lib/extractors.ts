@@ -192,7 +192,8 @@ export async function extractMixdrop(embedUrl: string): Promise<string | null> {
   }
 }
 
-export async function extractStreamwish(embedUrl: string, env?: Env): Promise<string | null> {
+export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnostic?: (message: string) => void): Promise<string | null> {
+  const diagnostic = (message: string) => { console.error("[streamwish]", message); onDiagnostic?.(message); };
   try {
     const embed = embedUrl.replace(/\/(?:f|d|v)\/([a-z0-9-]+)/i, "/e/$1");
     const parsedEmbed = new URL(embed);
@@ -208,9 +209,9 @@ export async function extractStreamwish(embedUrl: string, env?: Env): Promise<st
           /cdn-tnmr|premilkyway|acek-cdn|\.m3u8|jwplayer|player\s*[:=]|sources?\s*[:=]|eval\s*\(/i.test(page),
       });
       if (acquired && acquired.length > html.length) html = acquired;
-      console.log("[streamwish] fetchHtml returned player candidate", parsedEmbed.hostname, "bytes=", acquired.length);
+      diagnostic("fetchHtml returned candidate HTML (" + acquired.length + " bytes)");
     } catch (error) {
-      console.error("[streamwish] fetchHtml acquisition failed", parsedEmbed.hostname, String(error).slice(0, 220));
+      diagnostic("fetchHtml failed: " + String(error).slice(0, 140));
     }
 
     const headerVariants: Record<string, string>[] = [
@@ -226,12 +227,13 @@ export async function extractStreamwish(embedUrl: string, env?: Env): Promise<st
           signal: AbortSignal.timeout(12000),
         });
         if (!response.ok) {
-          console.error("[streamwish] embed fetch failed", response.status, parsedEmbed.hostname);
+          diagnostic("direct embed response HTTP " + response.status);
           continue;
         }
         const body = await response.text();
         const isPlayerPage =
           /cdn-tnmr|premilkyway|acek-cdn|\.m3u8|jwplayer|player\s*[:=]|sources?\s*[:=]|eval\s*\(/i.test(body);
+        diagnostic("direct embed HTTP " + response.status + ", " + body.length + " bytes, playerPattern=" + isPlayerPage);
         if (isPlayerPage) {
           if (body.length >= html.length) html = body;
           break;
@@ -240,10 +242,10 @@ export async function extractStreamwish(embedUrl: string, env?: Env): Promise<st
         // anti-bot challenge page.
         if (!html && body.length > 0) html = body;
       } catch (error) {
-        console.error("[streamwish] embed fetch attempt failed", String(error).slice(0, 220));
+        diagnostic("direct embed fetch threw: " + String(error).slice(0, 140));
       }
     }
-    if (!html) return null;
+    if (!html) { diagnostic("no HTML acquired"); return null; }
 
     let decoded = html
       .replace(/&amp;/gi, "&")
@@ -297,10 +299,10 @@ export async function extractStreamwish(embedUrl: string, env?: Env): Promise<st
       );
       return null;
     }
-    console.log("[streamwish] resolved", parsedEmbed.hostname, "candidates=", unique.length);
+    diagnostic("resolved " + unique.length + " CDN candidate(s)");
     return unique[0];
   } catch (error) {
-    console.error("[streamwish] embed extraction threw", String(error).slice(0, 240));
+    diagnostic("extractor threw: " + String(error).slice(0, 160));
     return null;
   }
 }
