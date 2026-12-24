@@ -70,7 +70,7 @@ describe("extractors puros", () => {
         embed: "https://playmogo.com/e/dood123",
         epSlug: "purple-dahlia-1x3",
         label: "DoramaExpress",
-        prefix: "dexpress",
+        prefix: "test",
         denoBase: "https://relay.example",
         add: (stream) => streams.push(stream),
       });
@@ -109,7 +109,7 @@ describe("extractors puros", () => {
         embed: "https://playmogo.com/e/dood123",
         epSlug: "purple-dahlia-1x3",
         label: "DoramaExpress",
-        prefix: "dexpress",
+        prefix: "test",
         denoBase: "https://relay.example",
         add: (stream) => streams.push(stream),
       });
@@ -145,7 +145,7 @@ describe("extractors puros", () => {
         embed: "https://playmogo.com/e/dood123",
         epSlug: "purple-dahlia-1x3",
         label: "DoramaExpress",
-        prefix: "dexpress",
+        prefix: "test",
         denoBase: "https://relay.example",
         add: (stream) => streams.push(stream),
       });
@@ -168,7 +168,7 @@ describe("extractors puros", () => {
         embed: "https://abyss.to/e/abyss123",
         epSlug: "purple-dahlia-1x3",
         label: "DoramaExpress",
-        prefix: "dexpress",
+        prefix: "test",
         denoBase: "https://relay.example",
         add: (stream) => streams.push(stream),
       });
@@ -190,7 +190,7 @@ describe("extractors puros", () => {
         embed: "https://abyss.to/e/abyss123",
         epSlug: "purple-dahlia-1x3",
         label: "DoramaExpress",
-        prefix: "dexpress",
+        prefix: "test",
         denoBase: "https://relay.example",
         add: (stream) => streams.push(stream),
       });
@@ -211,7 +211,7 @@ describe("extractors puros", () => {
       embed,
       epSlug: "purple-dahlia-1x3",
       label: "DoramaExpress",
-      prefix: "dexpress",
+      prefix: "test",
       denoBase: "https://relay.example",
       add: (stream) => streams.push(stream),
     });
