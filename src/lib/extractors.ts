@@ -648,8 +648,6 @@ export async function addEmbedStreams(args: {
 }): Promise<boolean> {
   const { embed, epSlug, label, prefix, denoBase, add, env } =
     args;
-  const infoFromEmbed = streamMediaInfo(embed, args.providerMetadata || "");
-  const infoLabel = () => "";
   // Do not return browser-only embed pages as if they were streams.
   // Unsupported or unresolved providers are omitted from Stremio's player list.
   const ext = () => {};
@@ -896,7 +894,7 @@ export async function addEmbedStreams(args: {
         const target = new URL(media.isHls ? "/proxy/m3u8" : "/proxy/mp4", workerBase);
         target.searchParams.set("url", media.url);
         target.searchParams.set("ref", embed);
-        const infoSuffix = ;
+        const infoSuffix = "";
         add({
           url: target.toString(),
           name: `${label} ${media.isHls ? "HLS" : "MP4"}${infoSuffix}`,
@@ -986,8 +984,8 @@ export async function addEmbedStreams(args: {
         target.searchParams.set("ref", embed);
         add({
           url: target.toString(),
-          name: label + " " + (media.isHls ? "HLS" : "MP4") + ,
-          title: "▶ " + hostFromEmbed(embed) + " — " + label + ,
+          name: label + " " + (media.isHls ? "HLS" : "MP4"),
+          title: "▶ " + hostFromEmbed(embed) + " — " + label,
           behaviorHints: {
             notWebReady: false,
             filename: epSlug + "." + (media.isHls ? "m3u8" : "mp4"),
