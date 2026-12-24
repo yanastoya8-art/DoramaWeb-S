@@ -47,7 +47,9 @@ export function extractDoramaExpressEmbeds(html: string): string[] {
     ].filter(Boolean).join(" ");
     const isTab = /iframe|player|server|host|tab|option|ypp-src|pick-src|dood|abyss/i.test(tag + " " + label);
     if (!isTab) continue;
-    for (const attr of tag.matchAll(/\b(?:src|data-src|data-url|data-link|data-embed|data-embed-url|data-server-url|data-iframe|data-iframe-src|data-player|data-player-url|href)=['"]([^'"]+)['"]/gi)) add(attr[1]);
+    for (const attr of tag.matchAll(/\b([a-z][\w-]*)=['"]([^'"]+)['"]/gi)) {
+      if (/^(?:src|href|data-[\w-]*(?:url|link|src|embed|player|iframe))$/i.test(attr[1])) add(attr[2]);
+    }
   }
 
   // Also inspect script/config JSON, including escaped and percent-encoded URLs.
