@@ -61,6 +61,27 @@ const ONETOUCH_ID_PREFIX = /^\d{5,}-/;
  *  cleanTitle compartido NO lo toca. */
 const TRAILING_YEAR = /\s*\((?:19|20)\d{2}\)\s*$/;
 
+async function isImageOnlyPlaylist(url: string): Promise<boolean> {
+  try {
+    const response = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+        "Referer": SITE_URL + "/",
+        "Origin": SITE_URL,
+        "Accept": "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!response.ok) return false;
+    const body = await response.text();
+    if (!body.trimStart().startsWith("#EXTM3U")) return false;
+    const entries = body.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith("#"));
+    return entries.length > 0 && entries.every((entry) => /\.(?:png|jpe?g|gif|webp|avif)(?:$|[?#])/i.test(entry));
+  } catch {
+    return false;
+  }
+}
+
 /** El año de estreno también viaja en el identificador de la ficha
  *  ("556560-our-sticky-love-2026"), donde estorba al fan-out: es un token
  *  más en la query de búsqueda de las otras fuentes y en el intento de URL
@@ -565,6 +586,13 @@ export class OneTouchSource extends SourceBase {
       const isDash = src.type === "dash" || /\.mpd/i.test(url);
 
       if (isHls) {
+        // OneTouch sometimes returns a storyboard playlist under a provider
+        // label (e.g. Loklok): every EXTINF points to a PNG, not video bytes.
+        // Do not publish that false-positive as a playable Stremio stream.
+        if (await isImageOnlyPlaylist(url)) {
+          console.warn("[onetouch] skipping image-only HLS source: " + serverName);
+          continue;
+        }
         // Relay the playlist and every nested segment through the add-on
         // Worker. This keeps the OneTouch site Referer/Origin on segment
         // requests and rewrites relative variant, key and init-map URLs.
