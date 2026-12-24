@@ -569,7 +569,7 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
     }
     let ct = r.headers.get("Content-Type") || "";
     const path = u.pathname.toLowerCase();
-    const isPlaylist = /\\.m3u8$/i.test(path) || /mpegurl/i.test(ct);
+    const isPlaylist = /\.m3u8$/i.test(path) || /mpegurl/i.test(ct);
     if (isPlaylist) {
       let body = await r.text();
       // Some Lulu CDN edges return HTTP 200 anti-bot HTML to mobile clients.
@@ -586,7 +586,7 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
         return new Response(`upstream ${r.status}`, { status: r.status, headers: { "Access-Control-Allow-Origin": "*" } });
       }
       if (!body.trimStart().startsWith("#EXTM3U")) {
-        logErr("hls", `non-HLS response from ${u.hostname}: ${body.slice(0, 100).replace(/\\s+/g, " ")}`);
+        logErr("hls", `non-HLS response from ${u.hostname}: ${body.slice(0, 100).replace(/\s+/g, " ")}`);
         return new Response("Upstream playlist URL returned non-HLS content", { status: 415, headers: { "Access-Control-Allow-Origin": "*" } });
       }
       log("hls", `playlist ${u.pathname} → ${r.status}, ${body.split("\n").length} líneas (${ms(t0)})`);
