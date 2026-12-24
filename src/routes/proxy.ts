@@ -358,18 +358,21 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
   // StreamWish-only HLS shortcut. Some mirrors expose both a preview HLS URL
   // and the actual progressive MP4; preferring the first .m3u8 match labels
   // the wrong asset as the episode and causes Stremio decoder failures.
-  if (!media) {
+  // Lulu/StreamWish signed playlists must come from the provider-specific
+  // resolver. A generic first-match scan can select a preview playlist or a
+  // stale URL from an unrelated player script and then return an unusable 502.
+  if (streamwishHost) {
+    const master = await extractStreamwish(embed);
+    if (master && validPublicMediaUrl(master)) media = { url: master, isHls: true };
+  }
+  if (!media && !streamwishHost) {
     try {
       const html = await fetchHtml(embed, env, {
         allowShort: true,
         requireMatch: (page) => !!findMediaUrl(page),
       });
       media = findMediaUrl(html);
-    } catch { /* try the host-specific resolver below */ }
-  }
-  if (!media && streamwishHost) {
-    const master = await extractStreamwish(embed);
-    if (master) media = { url: master, isHls: true };
+    } catch { /* no generic media URL found */ }
   }
   if (!media) return new Response("Could not resolve a direct media URL from this embed", { status: 502 });
   const resolvedFormat = media.isHls || isPlaylistUrl(media.url) ? "hls" : "mp4";
