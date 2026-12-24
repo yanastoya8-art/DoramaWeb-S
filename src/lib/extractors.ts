@@ -365,10 +365,27 @@ export function streamMediaInfo(_url: string, context = ""): { quality: string; 
   // label even when the returned file is transcoded or capped downstream.
   // Use explicit source-object fields or the actual HLS master playlist only.
   const quality = normalizeQuality(qualityField);
-  // Only accept explicit audio/dub fields; never mistake subtitleLanguage for audio.
-  const audioField = context.match(/(?<![A-Za-z])["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio_track|audioTrack|audio|lang|language)["']?\s*[:=]\s*(?:["']([^"']+)["']|\[([^\]]+)\])/i);
-  const audioRaw = audioField?.[1] || audioField?.[2] || "";
-  const audioValues = audioRaw.split(/[,|]/).map((v) => normalizeAudioLanguage(v.replace(/["']/g, "").trim())).filter(Boolean);
+  // Extract every explicit audio/dub field. Provider payloads commonly
+  // contain more than one audio track, and a single .match() silently kept
+  // only the first one. Generic "lang"/"language" fields are accepted only
+  // when the same payload has no subtitle metadata, since those fields often
+  // describe captions rather than the soundtrack.
+  const hasSubtitleContext = /subtitle|subtitles|caption|captions/i.test(context);
+  const audioValues: string[] = [];
+  const explicitAudioKeys = "audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio_track|audioTrack|audio";
+  const patterns = [
+    new RegExp('(?<![A-Za-z])["\\']?(?:' + explicitAudioKeys + ')["\\']?\\s*[:=]\\s*(?:["\\']([^"\\']+)["\\']|\\[([^\\]]+)\\])', "gi"),
+    ...(!hasSubtitleContext ? [/(?<![A-Za-z])["']?(?:lang|language)["']?\\s*[:=]\\s*(?:["']([^"']+)["']|\\[([^\\]]+)\\])/gi] : []),
+  ];
+  for (const pattern of patterns) {
+    for (const match of context.matchAll(pattern)) {
+      const raw = match[1] || match[2] || "";
+      for (const value of raw.split(/[,|]/)) {
+        const language = normalizeAudioLanguage(value.replace(/["']/g, "").trim());
+        if (language) audioValues.push(language);
+      }
+    }
+  }
   return { quality, audioLanguage: [...new Set(audioValues)].join(" / ") };
 }
 
