@@ -2,7 +2,7 @@ import { Env } from "../lib/types";
 import { getCatalog } from "../services/catalog";
 import { getMeta } from "../services/meta";
 import { getStreams } from "../services/streams";
-import { isPlayableStream } from "../routes/stremio";
+import { probeStreamPlayable } from "../routes/stremio";
 import { json } from "../lib/http";
 import { SOURCES, sourceByPrefix } from "../registry";
 import {
@@ -63,7 +63,7 @@ export async function debugExtract(url: URL, env: Env): Promise<Response> {
         ? { playability: await Promise.all(result.streams.map(async (stream: any) => ({
             title: stream.title,
             url: stream.url,
-            playable: await isPlayableStream(stream),
+            probe: await probeStreamPlayable(stream),
           }))) }
         : {}),
       // Estado por fuente del fan-out (las que devolvieron 0 son las que
