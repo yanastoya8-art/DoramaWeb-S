@@ -1374,9 +1374,34 @@ export async function addEmbedStreams(args: {
         const direct = findMediaUrl(html);
         if (direct) mediaItems.push(direct);
       }
-      const inspectedItems = await Promise.all(mediaItems.map(async (media) => {
-        return media;
-      }));
+      const inspectedItems = (await Promise.all(mediaItems.map(async (media) => {
+        if (prefix !== "dexpress") return media;
+        try {
+          const origin = new URL(embed).origin;
+          const response = await netFetch("direct", media.url, {
+            headers: {
+              "User-Agent": CHROME_UA,
+              "Referer": embed,
+              "Origin": origin,
+              ...(media.isHls ? {} : { Range: "bytes=0-31" }),
+              Accept: media.isHls
+                ? "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8"
+                : "video/mp4, application/octet-stream, */*;q=0.8",
+            },
+            redirect: "follow",
+            signal: AbortSignal.timeout(7000),
+          });
+          const type = (response.headers.get("content-type") || "").toLowerCase();
+          if (!response.ok) { await response.body?.cancel().catch(() => {}); return null; }
+          if (media.isHls) {
+            const playlist = await response.text();
+            return /^\s*#EXTM3U(?:\s|$)/i.test(playlist) ? media : null;
+          }
+          const valid = type.includes("video/mp4") || type.includes("application/octet-stream");
+          await response.body?.cancel().catch(() => {});
+          return valid ? media : null;
+        } catch { return null; }
+      }))).filter((media): media is { url: string; isHls: boolean } => media !== null);
     const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
       for (let index = 0; index < inspectedItems.length; index++) {
         const media = inspectedItems[index];
