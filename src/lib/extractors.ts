@@ -391,7 +391,7 @@ export function streamMediaInfo(_url: string, context = ""): { quality: string; 
       const obj = value as Record<string, unknown>;
       const kind = String(obj.kind ?? obj.type ?? obj.trackType ?? obj.track_type ?? "").toLowerCase();
       const isSubtitle = /subtitle|caption|text/.test(kind);
-      const isAudio = /audio/.test(kind) || audioTrackContext;
+      const isAudio = !isSubtitle && (/audio/.test(kind) || audioTrackContext);
       for (const [key, field] of Object.entries(obj)) {
         const normalizedKey = key.replace(/[-\s]/g, "_").toLowerCase();
         if (!quality && qualityKeys.has(normalizedKey)) quality = normalizeQuality(field);
