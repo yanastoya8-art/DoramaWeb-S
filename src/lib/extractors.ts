@@ -198,19 +198,21 @@ export async function extractStreamwish(embedUrl: string, env?: Env): Promise<st
     const parsedEmbed = new URL(embed);
     const origin = parsedEmbed.origin;
     let html = "";
-    // Use the addon's full HTML acquisition cascade first: direct fetch,
-    // configured Deno FETCH_PROXY_URL relay, then Browser Rendering when
-    // available. Lulu mirrors often return an anti-bot shell to a plain
-    // Worker fetch even though the rendered player contains the HLS config.
+
+    // First use the configured fetch relay and real browser binding. Lulu
+    // frequently serves an anti-bot shell to ordinary fetch requests.
     try {
-      const acquired = await fetchHtml(embed, env, { allowShort: true, requireMatch: (page) => /cdn-tnmr|premilkyway|acek-cdn|\\.m3u8|jwplayer|player\\s*[:=]|sources?\\s*[:=]/i.test(page) });
+      const acquired = await fetchHtml(embed, env, {
+        allowShort: true,
+        requireMatch: (page) =>
+          /cdn-tnmr|premilkyway|acek-cdn|\.m3u8|jwplayer|player\s*[:=]|sources?\s*[:=]|eval\s*\(/i.test(page),
+      });
       if (acquired && acquired.length > html.length) html = acquired;
-      if (/cdn-tnmr|premilkyway|acek-cdn|\.m3u8|sources?\s*[:=]|jwplayer|eval\s*\(/i.test(acquired)) {
-        console.log("[streamwish] player HTML acquired through fetchHtml", parsedEmbed.hostname, "bytes=", acquired.length);
-      }
+      console.log("[streamwish] fetchHtml returned player candidate", parsedEmbed.hostname, "bytes=", acquired.length);
     } catch (error) {
-      console.error("[streamwish] fetchHtml acquisition failed", parsedEmbed.hostname, String(error).slice(0, 180));
+      console.error("[streamwish] fetchHtml acquisition failed", parsedEmbed.hostname, String(error).slice(0, 220));
     }
+
     const headerVariants: Record<string, string>[] = [
       { "User-Agent": CHROME_UA, Referer: embed, Origin: origin, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
       { "User-Agent": CHROME_UA, Referer: origin + "/", Origin: origin, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
@@ -219,23 +221,26 @@ export async function extractStreamwish(embedUrl: string, env?: Env): Promise<st
     for (const headers of headerVariants) {
       try {
         const response = await netFetch("direct", embed, {
-          headers, redirect: "follow", signal: AbortSignal.timeout(12000),
+          headers,
+          redirect: "follow",
+          signal: AbortSignal.timeout(12000),
         });
         if (!response.ok) {
           console.error("[streamwish] embed fetch failed", response.status, parsedEmbed.hostname);
           continue;
         }
         const body = await response.text();
-        const isPlayerPage = /cdn-tnmr|premilkyway|acek-cdn|\.m3u8|jwplayer|player\s*[:=]|sources?\s*[:=]/i.test(body);
-        // Never replace a rendered/relayed player page with a larger
-        // anti-bot shell returned by a later plain fetch attempt.
+        const isPlayerPage =
+          /cdn-tnmr|premilkyway|acek-cdn|\.m3u8|jwplayer|player\s*[:=]|sources?\s*[:=]|eval\s*\(/i.test(body);
         if (isPlayerPage) {
           if (body.length >= html.length) html = body;
           break;
         }
-        if (!html && body.length > html.length) html = body;
+        // Do not overwrite a better browser/relay result with a larger
+        // anti-bot challenge page.
+        if (!html && body.length > 0) html = body;
       } catch (error) {
-        console.error("[streamwish] embed fetch attempt failed", String(error).slice(0, 180));
+        console.error("[streamwish] embed fetch attempt failed", String(error).slice(0, 220));
       }
     }
     if (!html) return null;
@@ -252,7 +257,8 @@ export async function extractStreamwish(embedUrl: string, env?: Env): Promise<st
       .replace(/\\x2f/gi, "/");
     try {
       decoded = decodeURIComponent(decoded.replace(/%(?![0-9a-f]{2})/gi, "%25"));
-    } catch { /* retain partially decoded source */ }
+    } catch { /* keep partially decoded player source */ }
+
     const unpacked = unpackPacker(decoded) || decoded;
     const candidates: string[] = [];
     const add = (value: string | undefined) => {
@@ -261,18 +267,34 @@ export async function extractStreamwish(embedUrl: string, env?: Env): Promise<st
       if (candidate.startsWith("//")) candidate = "https:" + candidate;
       if (!/^https?:\/\//i.test(candidate)) return;
       try {
-        const u = new URL(candidate);
-        const host = u.hostname.toLowerCase();
-        const allowed = /(^|\.)(premilkyway\.com|acek-cdn\.com|devcorp\.me)$/i.test(host) || /cdn-tnmr/i.test(host);
-        if (u.protocol !== "https:" || !allowed) return;
-        if (/\.m3u8(?:$|[?#])/i.test(u.href) || /cdn-tnmr/i.test(host)) candidates.push(u.href);
+        const media = new URL(candidate);
+        const host = media.hostname.toLowerCase();
+        const allowed =
+          /(^|\.)(premilkyway\.com|acek-cdn\.com|devcorp\.me)$/i.test(host) ||
+          /cdn-tnmr/i.test(host);
+        if (media.protocol !== "https:" || !allowed) return;
+        if (/\.m3u8(?:$|[?#])/i.test(media.href) || /cdn-tnmr/i.test(host)) {
+          candidates.push(media.href);
+        }
       } catch { /* malformed player field */ }
     };
-    for (const match of unpacked.matchAll(/["']?(?:file|src|url|hls\d*|sources?|playlist|hlsUrl)["']?\s*[:=]\s*["']([^"'<>]{8,4096})["']/gi)) add(match[1]);
+
+    for (const match of unpacked.matchAll(
+      /["']?(?:file|src|url|hls\d*|sources?|playlist|hlsUrl)["']?\s*[:=]\s*["']([^"'<>]{8,4096})["']/gi
+    )) add(match[1]);
     for (const match of unpacked.matchAll(/(?:https?:)?\/\/[^"'\s<>]+/gi)) add(match[0]);
+
     const unique = [...new Set(candidates)];
     if (!unique.length) {
-      console.error("[streamwish] no allowed CDN URL", parsedEmbed.hostname, "bytes=", html.length, "packed=", unpacked !== decoded, html.slice(0, 420).replace(/\s+/g, " "));
+      console.error(
+        "[streamwish] no allowed CDN URL",
+        parsedEmbed.hostname,
+        "bytes=",
+        html.length,
+        "packed=",
+        unpacked !== decoded,
+        html.slice(0, 500).replace(/\s+/g, " ")
+      );
       return null;
     }
     console.log("[streamwish] resolved", parsedEmbed.hostname, "candidates=", unique.length);
