@@ -18,6 +18,19 @@ function resolvePlaylistUri(uri: string, playlistUrl: string): string {
   return new URL(uri, playlistUrl).toString();
 }
 
+// HLS tags may contain non-HTTP key/license/data URIs. Those are not
+// fetchable media resources and must remain untouched instead of making the
+// entire playlist request fail with a Worker-generated 502.
+function rewriteHlsUri(uri: string, playlistUrl: string, proxied: (value: string) => string): string {
+  try {
+    const resolved = resolvePlaylistUri(uri, playlistUrl);
+    const parsed = new URL(resolved);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? proxied(resolved) : uri;
+  } catch {
+    return uri;
+  }
+}
+
 function isPlaylistUrl(value: string): boolean {
   try {
     return /\.m3u8$/i.test(new URL(value).pathname);
@@ -115,12 +128,21 @@ export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
       const trimmed = line.trim();
       if (!trimmed) return line;
       if (trimmed.startsWith("#")) {
-        return line.replace(/URI="([^"]+)"/g, (_match, uri: string) => {
-          const absolute = resolvePlaylistUri(uri, effectivePlaylistUrl);
-          return `URI="${proxied(absolute)}"`;
-        });
+        return line.replace(/URI="([^"]+)"/g, (_match, uri: string) =>
+          `URI="${rewriteHlsUri(uri, effectivePlaylistUrl, proxied)}"`
+        );
       }
-      return proxied(resolvePlaylistUri(trimmed, effectivePlaylistUrl), isMaster);
+      try {
+        const absolute = resolvePlaylistUri(trimmed, effectivePlaylistUrl);
+        const parsed = new URL(absolute);
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return line;
+        return proxied(absolute, isMaster);
+      } catch {
+        // Keep malformed/opaque entries visible for diagnosis; never turn one
+        // bad playlist line into a generic 502 for the whole playback request.
+        console.error(`[proxy:m3u8] invalid playlist URI ${trimmed.slice(0, 180)}`);
+        return line;
+      }
     }).join("\n");
     return new Response(rewritten, {
       headers: {
@@ -131,7 +153,11 @@ export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
       },
     });
   } catch (e) {
-    return new Response(String(e), { status: 502 });
+    console.error(`[proxy:m3u8] failed url=${m3u8Url} ref=${referer}: ${e instanceof Error ? e.stack || e.message : String(e)}`);
+    return new Response("HLS upstream request failed", {
+      status: e instanceof Error && /timeout|aborted/i.test(e.message) ? 504 : 502,
+      headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" },
+    });
   }
 }
 
@@ -211,7 +237,11 @@ export async function proxySeg(request: Request, url: URL): Promise<Response> {
     }
     return new Response(request.method === "HEAD" ? null : r.body, { status: r.status, headers });
   } catch (e) {
-    return new Response(String(e), { status: 502 });
+    console.error(`[proxy:seg] failed url=${segUrl} ref=${referer}: ${e instanceof Error ? e.stack || e.message : String(e)}`);
+    return new Response("HLS segment upstream request failed", {
+      status: e instanceof Error && /timeout|aborted/i.test(e.message) ? 504 : 502,
+      headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" },
+    });
   }
 }
 
@@ -294,7 +324,11 @@ export async function proxyMp4(request: Request, url: URL): Promise<Response> {
     out.set("Cache-Control", "no-store");
     return new Response(request.method === "HEAD" ? null : r.body, { status: r.status, headers: out });
   } catch (e) {
-    return new Response(String(e), { status: 502 });
+    console.error(`[proxy:mp4] failed media=${mediaUrl} ref=${referer}: ${e instanceof Error ? e.stack || e.message : String(e)}`);
+    return new Response("MP4 upstream request failed", {
+      status: e instanceof Error && /timeout|aborted/i.test(e.message) ? 504 : 502,
+      headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" },
+    });
   }
 }
 
