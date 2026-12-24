@@ -8,10 +8,12 @@ const EMBED_HOST_RE =
   /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|filemoon|earnvid|morencius|bysevepoin|abyss|odnoklassniki|ok\.ru|uqload|lulustream|luluvdo|luluvido|luluvid|lulu\.st|luplaylu|dood|do7go|playmogo|ds2play|dsvplay|mp4upload|hexload|savefiles|streamhls|pixeldrain|kisskh\.org|onetouchtv\.xyz|pandrama\.(?:vip|tv)|loklok/i;
 
 function proxyHeaders(referer: string, desktop = false) {
+  const isLulu = /(^|\\.)(?:luplaylu\\.com|lulustream\\.com|luluvid\\.com|luluvdo\\.com|luluvido\\.com|lulu\\.st)$/i.test(new URL(referer).hostname);
   return {
     Referer: referer,
     Origin: new URL(referer).origin,
-    "User-Agent": desktop ? CHROME_UA : MOBILE_UA,
+    "User-Agent": isLulu || desktop ? CHROME_UA : MOBILE_UA,
+    ...(isLulu ? { "Accept-Language": "es-MX,es;q=0.9,en-US;q=0.8,en;q=0.7" } : {}),
   };
 }
 
