@@ -36,6 +36,23 @@ describe("extractors puros", () => {
     }
   });
 
+  it("routes rotating Byse embed hosts through the ASN-stable Deno relay", async () => {
+    const streams: any[] = [];
+    const embed = "https://bysevepoin.com/e/abcdef123456";
+    const handled = await addEmbedStreams({
+      embed,
+      epSlug: "purple-dahlia-1x3",
+      label: "DoramaExpress",
+      prefix: "dexpress",
+      denoBase: "https://relay.example",
+      add: (stream) => streams.push(stream),
+    });
+    expect(handled).toBe(true);
+    expect(streams).toHaveLength(1);
+    expect(streams[0].url).toBe("https://relay.example/byse?url=" + encodeURIComponent(embed));
+    expect(streams[0].title).toContain("byse");
+  });
+
   it("isDecoyUrl detecta URLs de ejemplo y no marca CDNs reales", () => {
     for (const u of [
       "https://big-buck-bunny.tk/video.mp4",
@@ -208,3 +225,20 @@ describe("extractors puros", () => {
     expect(findMediaUrl("<html>sin video</html>")).toBeNull();
   });
 });
+import { extractDoramaExpressEmbeds } from "../../src/sources/doramaexpress";
+
+describe("DoramaExpress provider tabs", () => {
+  it("collects Byse, Abyss and DoodStreams tabs together", () => {
+    const html = `
+      <iframe class="player server" src="https://bysevepoin.com/e/abcdef123456"></iframe>
+      <iframe class="player server" data-src="https://abyss.to/e/xyz123"></iframe>
+      <iframe class="player server" src="https://doodstream.com/e/dood123"></iframe>
+    `;
+    const embeds = extractDoramaExpressEmbeds(html);
+    expect(embeds).toHaveLength(3);
+    expect(embeds.some((url) => url.includes("bysevepoin.com"))).toBe(true);
+    expect(embeds.some((url) => url.includes("abyss.to"))).toBe(true);
+    expect(embeds.some((url) => url.includes("doodstream.com"))).toBe(true);
+  });
+});
+
