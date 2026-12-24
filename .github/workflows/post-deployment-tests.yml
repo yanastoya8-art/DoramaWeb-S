@@ -162,8 +162,8 @@ jobs:
                 for (let index = 0; index < segmentUris.length; index++) {
                   const segmentUrl = new URL(segmentUris[index], mediaUrl).toString();
                   const segmentResponse = await fetch(segmentUrl, {
-                    headers: { ...headers, Range: 'bytes=0-8191' },
-                    signal: AbortSignal.timeout(20000)
+                    headers,
+                    signal: AbortSignal.timeout(30000)
                   });
                   const encryptedBytes = Buffer.from(await segmentResponse.arrayBuffer());
                   const segmentType = (segmentResponse.headers.get('content-type') ?? '').toLowerCase();
@@ -171,10 +171,8 @@ jobs:
                   const looksLikeError = segmentType.includes('text/html') || segmentType.includes('application/json') || textPrefix.startsWith('<');
                   let mediaBytes = encryptedBytes;
                   if (keyBytes) {
-                    const alignedLength = encryptedBytes.length - (encryptedBytes.length % 16);
                     const decipher = createDecipheriv('aes-128-cbc', keyBytes, ivFor(mediaSequence + index));
-                    decipher.setAutoPadding(false);
-                    mediaBytes = Buffer.concat([decipher.update(encryptedBytes.subarray(0, alignedLength))]);
+                    mediaBytes = Buffer.concat([decipher.update(encryptedBytes), decipher.final()]);
                   }
                   const tsPacket = mediaBytes.length >= 188 && [0,188,376,564].every(offset => mediaBytes[offset] === 0x47);
                   const box = mediaBytes.length >= 8 ? String.fromCharCode(...mediaBytes.subarray(4, 8)) : '';
