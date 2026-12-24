@@ -1018,6 +1018,25 @@ export async function addEmbedStreams(args: {
           return "https://playmogo.com/";
         }
       })();
+      if (prefix === "dexpress") {
+        try {
+          const check = await netFetch("direct", u, {
+            headers: {
+              "User-Agent": CHROME_UA,
+              "Referer": embed,
+              "Origin": origin,
+              "Range": "bytes=0-31",
+              "Accept": "video/mp4, application/octet-stream, */*;q=0.8",
+            },
+            redirect: "follow",
+            signal: AbortSignal.timeout(7000),
+          });
+          const type = (check.headers.get("content-type") || "").toLowerCase();
+          const valid = check.ok && (type.includes("video/mp4") || type.includes("application/octet-stream"));
+          await check.body?.cancel().catch(() => {});
+          if (!valid) return true;
+        } catch { return true; }
+      }
       const mf = mediaflowFromEnv(env);
     const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
       const relayUrl = mf
