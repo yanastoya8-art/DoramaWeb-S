@@ -41,14 +41,19 @@ jobs:
           const detail = await get('/meta/series/tmdb:218539.json');
           if (!detail.meta?.videos?.length) throw new Error('My Demon metadata has no episodes');
           const episode = detail.meta.videos.find(v => v.season === 1 && v.episode === 1) ?? detail.meta.videos[0];
-          const result = await get('/stream/series/' + encodeURIComponent(episode.id) + '.json');
-          if (!Array.isArray(result.streams)) throw new Error('Stream endpoint has no streams array');
+          // My Demon is retained as a metadata regression check. Its provider's
+          // Lulu IDs are old/expired, so use a currently published 2026 Yandi
+          // episode to verify the relay against a live Lulu upload.
+          const probeEpisodeId = 'yandi:ep:purple-dahlia-1x1';
+          const result = await get('/stream/series/' + encodeURIComponent(probeEpisodeId) + '.json');
+          if (!Array.isArray(result.streams)) throw new Error('Live Lulu probe stream endpoint has no streams array');
 
           const playableCandidates = result.streams.filter(s => typeof s.url === 'string' && /^https?:\/\//i.test(s.url));
           console.log('Health:', JSON.stringify(health));
-          console.log('My Demon episode:', episode.id, '| streams:', result.streams.length, '| direct candidates:', playableCandidates.length);
-          console.log('Candidates:', JSON.stringify(playableCandidates.map(s => ({name:s.name, title:s.title, host:new URL(s.url).hostname, path:new URL(s.url).pathname}))));
-          if (!playableCandidates.length) throw new Error('No direct media candidates returned for My Demon S1E1');
+          console.log('My Demon metadata:', episode.id, '| episodes:', detail.meta.videos.length);
+          console.log('Live Lulu probe episode:', probeEpisodeId, '| streams:', result.streams.length, '| direct candidates:', playableCandidates.length);
+          console.log('Candidates:', JSON.stringify(playableCandidates.map(s => ({name:s.name, title:s.title, host:new URL(s.url).hostname, path:new URL(s.url).pathname, embed:new URL(s.url).searchParams.get('url')}))));
+          if (!playableCandidates.length) throw new Error('No direct media candidates returned for live Lulu probe episode');
 
           let playable = 0;
           let luluPlayable = 0;
@@ -162,16 +167,16 @@ jobs:
           console.log('Verified playable media candidates:', playable, '/', playableCandidates.length);
           console.log('Verified playable Lulu candidates:', luluPlayable);
           if (!playableCandidates.some(s => /lulu/i.test(s.title || ''))) {
-            throw new Error('My Demon S1E1 did not return any Lulu candidates');
+            throw new Error('Live Yandispoiler episode did not return any Lulu candidates');
           }
-          if (luluPlayable < 1) throw new Error('No Lulu candidate passed playlist and media-segment verification');
+          if (luluPlayable < 1) throw new Error('No current Lulu candidate passed playlist and media-segment verification');
           // A single working provider must not make a mostly broken release green.
           const minimumPlayable = playableCandidates.length >= 4
             ? Math.ceil(playableCandidates.length * 0.5)
             : 1;
           if (playable < minimumPlayable) {
             throw new Error('Only ' + playable + '/' + playableCandidates.length +
-              ' My Demon S1E1 candidates passed; expected at least ' + minimumPlayable +
+              ' live Yandispoiler candidates passed; expected at least ' + minimumPlayable +
               '. Inspect the per-provider Probe lines above.');
           }
           const root = await fetch(base + '/', { signal: AbortSignal.timeout(15000) });
