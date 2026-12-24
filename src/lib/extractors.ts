@@ -394,11 +394,11 @@ export function parseHlsMetadata(playlist: string): { quality: string; audioLang
   const resolutionHeights: number[] = [];
   const namedHeights: number[] = [];
   const providerHeights: number[] = [];
-  for (const match of playlist.matchAll(/#EXT-X-STREAM-INF:([^\\r\\n]*)/gi)) {
+  for (const match of playlist.matchAll(/#EXT-X-STREAM-INF:([^\r\n]*)/gi)) {
     const attrs = match[1];
     // RESOLUTION is the authoritative encoded variant size. Do not let a
     // stale provider QUALITY/NAME label override the actual pixel dimensions.
-    const resolution = attrs.match(/(?:^|,)RESOLUTION=(\\d+)x(\\d+)/i);
+    const resolution = attrs.match(/(?:^|,)RESOLUTION=(\d+)x(\d+)/i);
     if (resolution) resolutionHeights.push(Number(resolution[2]));
     const name = attrs.match(/(?:^|,)NAME="([^"]+)"/i)?.[1];
     const namedHeight = name?.match(/(?:^|[^0-9])(2160|1440|1080|720|576|480|360)p?(?:$|[^0-9])/i)?.[1];
