@@ -1,0 +1,42 @@
+name: Deploy Deno playback relay
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deno/**"
+      - "deno.json"
+      - ".github/workflows/deploy-deno.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stremio-doramas-deno-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check Deno relay
+        run: deno check deno/fetch.ts
+
+      - name: Deploy Deno relay
+        uses: denoland/deployctl@v1
+        with:
+          project: stremio-doramas
+          entrypoint: deno/fetch.ts
+          root: .
