@@ -15,33 +15,45 @@ const DORAMAEXPRESS_BASE = "https://doramaexpress.com";
  * families rather than stopping at the first selected tab. */
 export function extractDoramaExpressEmbeds(html: string): string[] {
   const found = new Set<string>();
-  const add = (raw: string) => {
-    const value = decodeEntities((raw || "").trim()).replace(/\\\//g, "/");
-    if (!value) return;
-    let url = value;
-    if (url.startsWith("//")) url = "https:" + url;
-    if (!/^https?:\/\//i.test(url)) return;
+  const supportedHost = /(earnvid|morencius|filemoon|byse|playmogo|dood|do7go|ds2play|dsvplay|ok[.]ru|odnoklassniki|abyss|uqload|lulu|streamwish|mixdrop|savefiles|streamhls)/i;
+  const add = (raw: string, depth = 0) => {
+    if (!raw || depth > 3) return;
+    let value = decodeEntities(raw.trim()).replace(/\\\//g, "/").replace(/&amp;/gi, "&");
+    try { value = decodeURIComponent(value); } catch { /* not URI-encoded */ }
+    if (value.startsWith("//")) value = "https:" + value;
+    // Player tabs sometimes wrap the real provider URL in a same-site URL.
     try {
-      const parsed = new URL(url);
-      if (parsed.hostname === "doramaexpress.com" || parsed.hostname.endsWith(".doramaexpress.com")) return;
-      if (!/(earnvid|morencius|filemoon|byse|playmogo|ok[.]ru|odnoklassniki|abyss|dood|do7go|lulu|uqload|streamwish|mixdrop|savefiles|streamhls)/i.test(parsed.hostname)) return;
-      if (/\.(?:png|jpe?g|webp|gif|css|js)(?:$|\?)/i.test(parsed.pathname)) return;
+      const parsed = new URL(value);
+      if (/^(?:doramaexpress\\.com|www\\.doramaexpress\\.com)$/i.test(parsed.hostname)) {
+        for (const nested of parsed.searchParams.values()) add(nested, depth + 1);
+        return;
+      }
+      if (!/^https?:$/.test(parsed.protocol) || !supportedHost.test(parsed.hostname)) return;
+      if (/\\.(?:png|jpe?g|webp|gif|css|js)(?:$|\\?)/i.test(parsed.pathname)) return;
       found.add(parsed.toString());
     } catch {
-      // Ignore malformed player URLs.
+      // Attribute values can contain a serialized/escaped absolute URL.
+      const matches = value.replace(/\\\\u0026/gi, "&").replace(/\\\\u003d/gi, "=").replace(/\\\\u002f/gi, "/").match(/https?:\\/\\/[^\\s"'<>]+|\\/\\/[^\\s"'<>]+/gi) || [];
+      for (const match of matches) add(match, depth + 1);
     }
   };
-
-  // Standard iframes plus lazy iframe attributes used by player tabs.
-  for (const m of html.matchAll(/<(?:iframe|a|div|li|button)\b[^>]*(?:src|data-src|data-url|data-link|href)=["']([^"']+)["'][^>]*>/gi)) {
-    const tag = m[0];
-    const value = m[1];
-    if (/iframe|player|server|host|tab|option|ypp-src|pick-src/i.test(tag)) add(value);
+  // Read every URL-bearing attribute independently; provider buttons often
+  // place data-name/class before data-url, and lazy tabs use different attrs.
+  for (const tagMatch of html.matchAll(/<(?:iframe|a|div|li|button|source)\\b[^>]*>/gi)) {
+    const tag = tagMatch[0];
+    const label = [
+      tag.match(/\\bdata-(?:name|server|provider|label)=['"]([^'"]+)['"]/i)?.[1],
+      tag.match(/\\btitle=['"]([^'"]+)['"]/i)?.[1],
+      tag.match(/\\bclass=['"]([^'"]+)['"]/i)?.[1],
+    ].filter(Boolean).join(" ");
+    const isTab = /iframe|player|server|host|tab|option|ypp-src|pick-src|dood|abyss/i.test(tag + " " + label);
+    if (!isTab) continue;
+    for (const attr of tag.matchAll(/\\b(?:src|data-src|data-url|data-link|data-embed|data-iframe|data-player|href)=['"]([^'"]+)['"]/gi)) add(attr[1]);
   }
-  for (const m of html.matchAll(/data-player=["']([^"']+)["']/gi)) add(m[1]);
-  // Player providers may be serialized in scripts as escaped absolute URLs.
-  const normalizedHtml = html.replace(/\\\//g, "/");
-  for (const m of normalizedHtml.matchAll(/https?:\/\/[^"'\s<>]+/gi)) add(m[0]);
+  // Also inspect script/config JSON, including escaped and percent-encoded URLs.
+  const normalizedHtml = html.replace(/\\\\\\//g, "/").replace(/\\\\u002f/gi, "/").replace(/&amp;/gi, "&");
+  for (const m of normalizedHtml.matchAll(/(?:https?:)?\\/\\/[^"'\\s<>\\\\]+/gi)) add(m[0]);
+  for (const m of normalizedHtml.matchAll(/https?%3a%2f%2f[^"'\\s<>]+/gi)) add(m[0]);
   return [...found];
 }
 
