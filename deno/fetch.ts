@@ -165,8 +165,6 @@ function hlsHostAllowed(host: string): boolean {
     /(^|\.)sooplive\.com$/i.test(host);
 }
 
-const STREAMWISH_REFERER = "https://streamwish.top/";
-
 // Dean Edwards p.a.c.k.e.r unpacker
 function unpackPacker(source: string): string | null {
   const m = source.match(/}\s*\(\s*'(.*?)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,'(.*?)'\.split\('\|'\)/s);
