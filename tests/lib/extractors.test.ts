@@ -94,6 +94,28 @@ describe("extractors puros", () => {
     }
   });
 
+  it("keeps Abyss video-element media even when the URL has no file extension", async () => {
+    const html = '<html><video src="https://cdn.abyss.example/token/stream?auth=abc"></video>' + "x".repeat(600) + "</html>";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(html, { status: 200 })));
+    try {
+      const streams: any[] = [];
+      const handled = await addEmbedStreams({
+        embed: "https://abyss.to/e/abyss123",
+        epSlug: "purple-dahlia-1x3",
+        label: "DoramaExpress",
+        prefix: "dexpress",
+        denoBase: "https://relay.example",
+        add: (stream) => streams.push(stream),
+      });
+      expect(handled).toBe(true);
+      expect(streams).toHaveLength(1);
+      expect(streams[0].url).toContain("/proxy/mp4?url=");
+      expect(streams[0].url).toContain(encodeURIComponent("https://cdn.abyss.example/token/stream?auth=abc"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("resolves Abyss embeds into proxied HLS streams", async () => {
     const html = '<html><script>player.setup({sources:[{file:"https://cdn.example/abyss/master.m3u8",type:"application/x-mpegURL"}]});</script>' + "x".repeat(600) + "</html>";
     vi.stubGlobal("fetch", vi.fn(async () => new Response(html, { status: 200 })));
