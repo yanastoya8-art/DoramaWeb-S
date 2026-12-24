@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   decodeEmbedUrl,
   findMediaUrls,
@@ -7,7 +7,9 @@ import {
   findMediaUrl,
   isDecoyUrl,
   addEmbedStreams,
+  extractDood,
 } from "../../src/lib/extractors";
+import { extractDoramaExpressEmbeds } from "../../src/sources/doramaexpress";
 
 describe("extractors puros", () => {
   it("routes every Lulu alias including luplaylu.com through the Worker HLS relay", async () => {
@@ -33,6 +35,29 @@ describe("extractors puros", () => {
       expect(streams[0].url).toContain("/proxy/streamwish?");
       expect(streams[0].url).toContain(encodeURIComponent(embed));
       expect(streams[0].title).toContain("lulu");
+    }
+  });
+
+  it("uses the successful Dood pass_md5 response body without refetching it", async () => {
+    const calls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("/e/dood123")) {
+        return new Response("<html><script>var x='/pass_md5/hash123/dood123';</script>" + "x".repeat(600), { status: 200 });
+      }
+      if (url.includes("/pass_md5/hash123/dood123")) {
+        return new Response("https://cdn.example/video~", { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const media = await extractDood("https://playmogo.com/e/dood123");
+      expect(media).toMatch(/^https:\/\/cdn\.example\/video[a-zA-Z0-9]{10}\?token=dood123&expiry=\d+$/);
+      expect(calls.filter((url) => url.includes("/pass_md5/"))).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 
@@ -225,9 +250,21 @@ describe("extractors puros", () => {
     expect(findMediaUrl("<html>sin video</html>")).toBeNull();
   });
 });
-import { extractDoramaExpressEmbeds } from "../../src/sources/doramaexpress";
 
 describe("DoramaExpress provider tabs", () => {
+  it("extracts real DoramaExpress data-url buttons for Byse, Dood and Abyss", () => {
+    const html = `
+      <button class="ypp-card ypp-src is-free" data-name="Byse" data-type="iframe" data-url="https://bysevepoin.com/e/abcdef123456" data-yan-act="pick-src"></button>
+      <button class="ypp-card ypp-src is-free" data-name="Abyss" data-type="iframe" data-url="https://abyss.to/e/xyz123" data-yan-act="pick-src"></button>
+      <button class="ypp-card ypp-src is-free" data-name="Doodstream" data-type="iframe" data-url="https://playmogo.com/e/dood123" data-yan-act="pick-src"></button>
+    `;
+    const embeds = extractDoramaExpressEmbeds(html);
+    expect(embeds).toHaveLength(3);
+    expect(embeds.some((url) => url.includes("bysevepoin.com"))).toBe(true);
+    expect(embeds.some((url) => url.includes("abyss.to"))).toBe(true);
+    expect(embeds.some((url) => url.includes("playmogo.com"))).toBe(true);
+  });
+
   it("collects Byse, Abyss and DoodStreams tabs together", () => {
     const html = `
       <iframe class="player server" src="https://bysevepoin.com/e/abcdef123456"></iframe>
