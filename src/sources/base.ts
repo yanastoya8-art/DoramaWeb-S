@@ -146,6 +146,7 @@ export abstract class SourceBase {
   // hostFallback del título external de addEmbedStreams (único consumidor:
   // tudorama pasa el nombre del server del tema corvus). Sin hook = sin hint.
   protected hostFor?(embed: string): string | undefined;
+  protected metadataFor?(embed: string): string | undefined;
 
   /** Cómo leer los embeds del player (AJAX DooPlay, data-url, tokens…). */
   protected abstract extractEmbeds(
@@ -181,6 +182,7 @@ export abstract class SourceBase {
             denoBase,
             add: sink.add,
             hostFallback: this.hostFor?.(embed),
+            providerMetadata: this.metadataFor?.(embed),
             env,
           });
         } catch (e) {
