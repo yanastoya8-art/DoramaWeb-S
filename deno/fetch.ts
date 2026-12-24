@@ -219,185 +219,66 @@ async function resolveStreamwish(embedUrl: string): Promise<string | null> {
 
 // GET /streamwish?url=<embed> → resolve + serve the rewritten master playlist,
 // every variant/segment re-fetched through /hls on this same Deno IP.
-async function handleStreamwish(embedUrl: string, selfBase: string): Promise<Response> {
+async function handleStreamwish(embedUrl: string, selfBase: string, suppliedMaster = ""): Promise<Response> {
   let ok = false;
   let host = "(inválida)";
-  // Espejos de StreamWish admitidos. Mantén sincronizado con las regex de
-  // src/sources/{doramas,kdramasplay,doramasflix}.ts — un host que el Worker
-  // enruta aquí y no esté en esta allowlist muere con 403 silencioso.
-  try { host = new URL(embedUrl).hostname; ok = /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(host); } catch { /* invalid */ }
+  try {
+    host = new URL(embedUrl).hostname;
+    ok = /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(host);
+  } catch { /* invalid */ }
   if (!ok) {
-    logErr("streamwish", `host no permitted / url inválida: ${trunc(embedUrl, 160)}`);
+    logErr("streamwish", "host not permitted / invalid url: " + trunc(embedUrl, 160));
     return jsonError("host not allowed", 403);
   }
-  const master = await resolveStreamwish(embedUrl);
+  let master = suppliedMaster;
+  if (master) {
+    try {
+      const media = new URL(master);
+      if (media.protocol !== "https:" || !hlsHostAllowed(media.hostname)) {
+        return jsonError("media host not allowed", 403);
+      }
+    } catch { return jsonError("invalid media url", 400); }
+  } else {
+    master = (await resolveStreamwish(embedUrl)) || "";
+  }
   if (!master) return jsonError("could not resolve streamwish embed", 502);
-  // Referer Ha de pasar a los /hls descendentes. La familia filelions (lulu)
-  // exige Referer = la propia URL del embed (https://luluvdo.com/e/<code>)
-  // con UA Chrome para sus variantes/segmentos (verificado: origin/ o
-  // streamwish.top → 403); los espejos de StreamWish siguen con streamwish.top.
-  // Preserve the exact player embed URL for every StreamWish mirror.
-  // Mirrors and FileLions/Lulu validate the embed host/path, not a shared
-  // canonical streamwish.top Referer.
   const hlsReferer = embedUrl;
   const t0 = performance.now();
   try {
-    let masterRes = await fetch(master, {
-      headers: { "User-Agent": CHROME_UA, "Referer": hlsReferer, "Origin": new URL(hlsReferer).origin },
-      signal: AbortSignal.timeout(12000),
-    });
-    // Fallback sin Referer: el CDN de filelions (lulu/família) sirve el master
-    // sin referer (verificado) — no morir por cabeceras de una familia ajena.
-    if (!masterRes.ok) {
-      logErr("streamwish", `master con referer → ${masterRes.status}; reintento sin referer`);
-      masterRes = await fetch(master, {
-        headers: { "User-Agent": CHROME_UA },
-        signal: AbortSignal.timeout(12000),
-      });
-    }
-    if (!masterRes.ok) {
-      logErr("streamwish", `master FAIL → ${masterRes.status} (${ms(t0)})`);
-      return jsonError(`upstream ${masterRes.status}`, 502);
-    }
-    const text = await masterRes.text();
-    log("streamwish", `master → ${masterRes.status}, ${text.length}B reescrito (${ms(t0)})`);
-    return cors(rewriteM3u8(text, master, selfBase, hlsReferer), {
-      headers: { "Content-Type": "application/vnd.apple.mpegurl", "Cache-Control": "no-cache" },
-    });
-  } catch (e) {
-    logErr("streamwish", `master THROW → ${errText(e)} (${ms(t0)})`);
-    return jsonError(String(e), 502);
-  }
-}
-
-// ─── MP4 relay (Dood + zudrama) ─────────────────────────────────────────────
-// Los MP4 progresivos de la familia Dood (do7go/playmogo/dood.*) y de
-// zudrama.top (playlist de kisskh.org) están gateados por Referer — NO son
-// IP-bound, pero el player de Stremio no envía Referer. Este relay lo añade y
-// pasa Range para el seeking (respuesta 206 upstream).
-function doodMp4HostAllowed(host: string): boolean {
-  // CDN generoso: los MP4 de Dood viven en cloudatacdn.com y dominios
-  // doodcdn/dscdn/dl-*; también acepta CNAMEs con "dood" en el host.
-  // zudrama.* sirve los mp4 de kisskh.org (hlsz.zudrama.top) y exige
-  // Referer https://kisskh.org/ (verificado: sin él → 403).
-  // hlscdn.vip sirve los mp4 de kisskh.club y exige Referer: https://kisskh.club/.
-  return /(?:cloudatacdn|doodcdn|dscdn|dood|zudrama\.|hlscdn\.vip)/i.test(host);
-}
-
-// GET /mp4?url=<mp4>&r=<referer> → re-sirve el MP4 con Referer y Range
-// passthrough (seeking). Sin señal de timeout: el body se streamea y puede
-// durar más que el fetch (cada Range del player es una petición aparte).
-async function handleDoodMp4(
-  mp4Url: string,
-  refererParam: string,
-  req: Request
-): Promise<Response> {
-  let host = "(inválida)";
-  let ok = false;
-  try { host = new URL(mp4Url).hostname; ok = doodMp4HostAllowed(host); } catch { /* invalid */ }
-  if (!ok) {
-    logErr("mp4", `host no permitido / url inválida: ${trunc(mp4Url, 160)}`);
-    return jsonError("host not allowed", 403);
-  }
-  if (!refererParam) refererParam = "https://playmogo.com/";
-  const referer = refererParam;
-  const t0 = performance.now();
-  try {
-    const headers: Record<string, string> = {
-      "User-Agent": CHROME_UA,
-      "Referer": referer,
-      "Origin": new URL(referer).origin,
-      "Accept": "*/*",
-    };
-    const range = req.headers.get("range");
-    if (range) headers["Range"] = range;
-    const r = await fetch(mp4Url, { headers, redirect: "follow" });
-    if (r.status !== 200 && r.status !== 206) {
-      logErr("mp4", `upstream ${r.status} ${trunc(mp4Url, 140)} (${ms(t0)})`);
-      return jsonError(`upstream ${r.status}`, 502);
-    }
-    const out = new Headers({
-      "Content-Type": r.headers.get("content-type") || "video/mp4",
-      "Accept-Ranges": r.headers.get("accept-ranges") || "bytes",
-      "Cache-Control": "no-cache",
-    });
-    const cr = r.headers.get("content-range");
-    if (cr) out.set("Content-Range", cr);
-    const cl = r.headers.get("content-length");
-    if (cl) out.set("Content-Length", cl);
-    log("mp4", `${range ? "206" : r.status} ${host} ${ms(t0)} (range=${range !== null})`);
-    return cors(r.body, { status: r.status, headers: out });
-  } catch (e) {
-    logErr("mp4", `THROW → ${errText(e)} (${ms(t0)})`);
-    return jsonError(String(e), 502);
-  }
-}
-
-// Extract the master m3u8 for a file code.
-async function resolveSavefiles(code: string): Promise<string | null> {
-  const t0 = performance.now();
-  try {
-    const r = await fetch("https://streamhls.to/dl", {
-      method: "POST",
+    const masterRes = await fetch(master, {
       headers: {
-        "User-Agent": MOBILE_UA,
-        "Referer": `https://streamhls.to/e/${code}`,
-        "Origin": "https://streamhls.to",
-        "Content-Type": "application/x-www-form-urlencoded",
-        "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
+        "User-Agent": CHROME_UA,
+        "Referer": hlsReferer,
+        "Origin": new URL(hlsReferer).origin,
+        "Accept": "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
       },
-      body: `op=embed&file_code=${code}&auto=1&referer=https://savefiles.com/${code}`,
       redirect: "follow",
       signal: AbortSignal.timeout(12000),
     });
-    const html = await r.text();
-    const src = html.match(/sources:\s*\["([^"]+\.m3u8[^"]*)"\]/);
-    if (src) {
-      log("savefiles", `resolve ${code}: POST /dl → ${r.status}, match "sources:" → ${trunc(src[1], 150)} (${ms(t0)})`);
-      return src[1];
+    if (!masterRes.ok) {
+      logErr("streamwish", "master FAIL -> " + masterRes.status + " (" + ms(t0) + ")");
+      return jsonError("upstream " + masterRes.status, 502);
     }
-    const any = html.match(/https:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/);
-    if (any) {
-      log("savefiles", `resolve ${code}: POST /dl → ${r.status}, match genérico → ${trunc(any[0], 150)} (${ms(t0)})`);
-      return any[0];
+    const body = await masterRes.text();
+    if (!body.trimStart().startsWith("#EXTM3U")) {
+      return new Response("StreamWish master was not an HLS playlist", {
+        status: 415, headers: { "Access-Control-Allow-Origin": "*" },
+      });
     }
-    logErr("savefiles", `resolve FAIL ${code}: POST /dl → ${r.status}, html sin m3u8: ${trunc(html, 300)}`);
-    return null;
+    log("streamwish", "master -> " + masterRes.status + ", " + body.length + "B (" + ms(t0) + ")");
+    return cors(rewriteM3u8(body, masterRes.url || master, selfBase, hlsReferer), {
+      headers: {
+        "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8",
+        "Cache-Control": "no-cache",
+      },
+    });
   } catch (e) {
-    logErr("savefiles", `resolve THROW ${code}: POST /dl → ${errText(e)} (${ms(t0)})`);
-    return null;
+    logErr("streamwish", "master THROW -> " + errText(e) + " (" + ms(t0) + ")");
+    return jsonError(String(e), 502);
   }
 }
 
-function rewriteM3u8(text: string, sourceUrl: string, selfBase: string, referer: string): string {
-  const proxied = (raw: string): string => {
-    const absolute = new URL(raw, sourceUrl).toString();
-    const target = new URL("/hls", selfBase);
-    target.searchParams.set("u", absolute);
-    target.searchParams.set("r", referer);
-    return target.toString();
-  };
-  return text.replace(/\r?\n/g, "\n").split("\n").map((line) => {
-    const trimmed = line.trim();
-    if (!trimmed) return line;
-    if (trimmed.startsWith("#")) {
-      // HLS tags may contain multiple URI attributes (KEY, MAP, MEDIA,
-      // I-FRAME-STREAM-INF, SESSION-KEY). Rewrite every one, including
-      // relative paths, absolute paths and query-only references.
-      return line.replace(/URI=("([^"]+)"|'([^']+)')/g, (_match, _quoted: string, double: string, single: string) => {
-        const uri = double ?? single ?? "";
-        return `URI="${proxied(uri)}"`;
-      });
-    }
-    // Every non-comment URI can be either a variant playlist or a media
-    // segment. /hls inspects the upstream response and recursively rewrites
-    // nested playlists, so extensions and signed query strings are safe.
-    return proxied(trimmed);
-  }).join("\n");
-}
-
-// GET /morencius?url=<embed> → resolve and proxy HLS on the same Deno egress.
-async function handleMorencius(embedUrl: string, selfBase: string): Promise<Response> {
+async function handleMorencius(embedUrl: string, selfBase: string, suppliedMaster = ""): Promise<Response> {
   let embed: URL;
   try { embed = new URL(embedUrl); }
   catch { return jsonError("invalid embed url", 400); }
@@ -406,37 +287,45 @@ async function handleMorencius(embedUrl: string, selfBase: string): Promise<Resp
   const origin = embed.origin;
   const t0 = performance.now();
   try {
-    const page = await fetch(referer, {
-      headers: {
-        "User-Agent": CHROME_UA,
-        "Referer": referer,
-        "Origin": origin,
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-      },
-      redirect: "follow",
-      signal: AbortSignal.timeout(12000),
-    });
-    if (!page.ok) {
-      logErr("morencius", "embed " + page.status + " (" + ms(t0) + ")");
-      return jsonError("embed upstream " + page.status, 502);
+    let master = suppliedMaster;
+    if (master) {
+      let media: URL;
+      try { media = new URL(master); }
+      catch { return jsonError("invalid media url", 400); }
+      if (media.protocol !== "https:" || !hlsHostAllowed(media.hostname)) {
+        return jsonError("media host not allowed", 403);
+      }
+    } else {
+      const page = await fetch(referer, {
+        headers: {
+          "User-Agent": CHROME_UA,
+          "Referer": referer,
+          "Origin": origin,
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        },
+        redirect: "follow",
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!page.ok) {
+        logErr("morencius", "embed " + page.status + " (" + ms(t0) + ")");
+        return jsonError("embed upstream " + page.status, 502);
+      }
+      const html = (await page.text())
+        .replace(/&amp;/gi, "&")
+        .replace(/&quot;|&#34;|&#x22;/gi, '"')
+        .replace(/&#x2f;|&#47;/gi, "/")
+        .replace(/\\u0026/gi, "&")
+        .replace(/\\u002f/gi, "/")
+        .replace(/\\\//g, "/");
+      const unpacked = unpackPacker(html) || html;
+      const sourceArray = unpacked.match(/["']?sources["']?\s*[:=]\s*(\[[\s\S]*?\])/i)?.[1] || "";
+      const fromArray = sourceArray.match(/["']?(?:file|src|url)["']?\s*:\s*["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i)?.[1];
+      master = fromArray || unpacked.match(/https?:\/\/[^"'\\\s<>]+\.m3u8[^"'\\\s<>]*/i)?.[0] || "";
     }
-    const html = (await page.text())
-      .replace(/&amp;/gi, "&")
-      .replace(/&quot;|&#34;|&#x22;/gi, '"')
-      .replace(/&#x2f;|&#47;/gi, "/")
-      .replace(/\\u0026/gi, "&")
-      .replace(/\\u002f/gi, "/")
-      .replace(/\\\//g, "/");
-    const unpacked = unpackPacker(html) || html;
-    const sourceArray = unpacked.match(/["']?sources["']?\s*[:=]\s*(\[[\s\S]*?\])/i)?.[1] || "";
-    const fromArray = sourceArray.match(/["']?(?:file|src|url)["']?\s*:\s*["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i)?.[1];
-    const master = fromArray || unpacked.match(/https?:\/\/[^"'\\\s<>]+\.m3u8[^"'\\\s<>]*/i)?.[0];
     if (!master) {
       logErr("morencius", "no HLS URL in embed HTML (" + ms(t0) + ")");
       return jsonError("could not resolve Morencius HLS URL", 502);
     }
-    // Keep extraction and master fetch on the same Deno egress. The signed
-    // CDN URL may be rejected if another provider relay fetches it later.
     const playlist = await fetch(master, {
       headers: {
         "User-Agent": CHROME_UA,
@@ -585,10 +474,10 @@ async function handler(req: Request): Promise<Response> {
     return handleSavefiles((url.searchParams.get("code") || "").trim(), selfBase);
   }
   if (url.pathname === "/streamwish") {
-    return handleStreamwish((url.searchParams.get("url") || "").trim(), selfBase);
+    return handleStreamwish((url.searchParams.get("url") || "").trim(), selfBase, (url.searchParams.get("media") || "").trim());
   }
   if (url.pathname === "/morencius") {
-    return handleMorencius((url.searchParams.get("url") || "").trim(), selfBase);
+    return handleMorencius((url.searchParams.get("url") || "").trim(), selfBase, (url.searchParams.get("media") || "").trim());
   }
   if (url.pathname === "/byse") {
     const H: ByseHelpers = { cors, jsonError, rewriteM3u8, log, logErr, ms, errText, trunc };
