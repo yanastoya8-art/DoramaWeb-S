@@ -97,10 +97,34 @@ export async function metaRoute(
   }
 }
 
-/** /stream/{type}/{id}.json — fan-out de streams de las fuentes.
- * Cache v32: invalidates stale provider results and media-format hints after direct HLS/MP4 output changes.
- *  Solo cachea si encontró ≥1 stream (un resultado vacío se re-prueba la
- *  próxima vez en vez de quedar castigado hasta el TTL). */
+/** Probe the actual relay before advertising a stream. HLS must return an #EXTM3U
+ * playlist and MP4 must return a media response, not an HTML player shell.
+ * The bounded Range request avoids downloading video bytes during validation. */
+async function isPlayableStream(stream: any): Promise<boolean> {
+  const target = typeof stream?.url === "string" ? stream.url : "";
+  const filename = String(stream?.behaviorHints?.filename || "");
+  if (!/^https:\/\//i.test(target)) return false;
+  const hls = /\.m3u8(?:$|[?#])/i.test(target) || /\.m3u8$/i.test(filename) || /\/byse(?:\?|$)/i.test(target);
+  const mp4 = /\.mp4(?:$|[?#])/i.test(target) || /\.mp4$/i.test(filename) || /\/proxy\/mp4(?:\?|$)|\/mp4\?/i.test(target);
+  if (!hls && !mp4) return false;
+  try {
+    const response = await fetch(target, {
+      method: "GET",
+      headers: hls ? { Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8" } : { Range: "bytes=0-31", Accept: "video/mp4, application/octet-stream, */*;q=0.8" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(6500),
+    });
+    if (!response.ok && response.status !== 206) { await response.body?.cancel().catch(() => {}); return false; }
+    const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (contentType === "text/html" || contentType.includes("json")) { await response.body?.cancel().catch(() => {}); return false; }
+    if (hls) return /^\\s*#EXTM3U(?:\\s|$)/i.test(await response.text());
+    const playable = contentType === "video/mp4" || contentType === "application/octet-stream";
+    await response.body?.cancel().catch(() => {});
+    return playable;
+  } catch { return false; }
+}
+
+/** /stream/{type}/{id}.json — validate actual media and omit unresolved providers. */
 export async function streamRoute(
   url: URL,
   env: Env
@@ -108,16 +132,21 @@ export async function streamRoute(
   const streamM = url.pathname.match(STREAM_RE);
   if (!streamM) return null;
   const id = safeDecode(streamM[2]);
-  const cached = await cacheGet(`stream:v56:${id}`, env.STREAM_CACHE);
+  const cached = await cacheGet(`stream:v57:${id}`, env.STREAM_CACHE);
   if (cached) return json(cached);
   try {
     const { isDecoyUrl } = await import("../lib/extractors");
     const result = await getStreams(id, env);
-    result.streams = result.streams.filter(
+    const candidates = result.streams.filter(
       (st: { url?: string; externalUrl?: string }) =>
         typeof st.url === "string" && /^https?:\/\//i.test(st.url) &&
         !isDecoyUrl(st.url)
     );
+    const checks = await Promise.all(candidates.map(async (stream: any) => ({
+      stream,
+      playable: await isPlayableStream(stream),
+    })));
+    result.streams = checks.filter((entry) => entry.playable).map((entry) => entry.stream);
     // Strip provider-supplied quality/audio-language decorations from
     // both visible Stremio fields. Keep the actual provider/source names.
     const stripStreamLabels = (value: unknown): string =>
@@ -137,7 +166,7 @@ export async function streamRoute(
     // Caché solo con streams reales: un episodio que falló en todas las
     // fuentes no debe quedar 30 min "vacío" por un fallo transitorio.
     if (result.streams.length > 0)
-      await cacheSet(`stream:v56:${id}`, payload, TTL.stream, env.STREAM_CACHE);
+      await cacheSet(`stream:v57:${id}`, payload, 120, env.STREAM_CACHE);
     return json(payload);
   } catch (e) {
     return json({ streams: [] });
