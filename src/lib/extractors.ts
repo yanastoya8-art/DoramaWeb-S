@@ -908,7 +908,7 @@ export async function addEmbedStreams(args: {
         add({
           url: target.toString(),
           name: label + " " + (media.isHls ? "HLS" : "MP4"),
-          title: "▶ " + hostFromEmbed(embed) + " — " + label + infoLabel(media.quality, media.audioLanguage),
+          title: "▶ " + hostFromEmbed(embed) + " — " + label + infoLabel(media.quality || infoFromEmbed.quality, media.audioLanguage || infoFromEmbed.audioLanguage),
           behaviorHints: {
             notWebReady: false,
             filename: epSlug + "." + (media.isHls ? "m3u8" : "mp4"),
