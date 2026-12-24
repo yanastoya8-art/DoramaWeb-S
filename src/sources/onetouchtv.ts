@@ -4,7 +4,7 @@ import { denoBaseFromEnv } from "../lib/hosts";
 import { makeStreamDeduper } from "../lib/streams";
 import { SourceBase, SourceCard, SourceEpisode } from "./base";
 import { genreLabelForMeta } from "../genres";
-import { inspectHlsMetadata } from "../lib/extractors";
+import { inspectHlsMetadata, streamMediaInfo } from "../lib/extractors";
 import { resolveEpisodeSlug as slugResolve, searchVariants } from "../lib/slugmap";
 
 const BASE_API = "https://api3.devcorp.me";
@@ -586,14 +586,16 @@ export class OneTouchSource extends SourceBase {
         console.warn("[onetouch] disabled Loklok provider stream");
         continue;
       }
-      const quality = src.quality ? ` [${src.quality}]` : "";
+      const sourceInfo = streamMediaInfo(url, JSON.stringify(src));
+      const qualityValue = sourceInfo.quality || (src.quality ? String(src.quality) : "");
+      const quality = qualityValue ? ` [${qualityValue}]` : "";
       const audioValue = src.audioLanguage || src.audio_language || src.audioLang || src.audio_lang || src.audioTrackLanguage || src.audio_track_language || src.dubLanguage || src.dub_language || src.audio;
       const audioText = typeof audioValue === "string"
         ? audioValue.trim()
         : Array.isArray(audioValue)
           ? audioValue.map((track: any) => typeof track === "string" ? track : track?.language || track?.label || track?.name).filter(Boolean).join(", ")
           : "";
-      const audio = audioText ? ` [Audio: ${audioText}]` : "";
+      const audio = sourceInfo.audioLanguage ? ` [Audio: ${sourceInfo.audioLanguage}]` : audioText ? ` [Audio: ${audioText}]` : "";
       const isHls = src.type === "hls" || /\.m3u8/i.test(url);
       const isDash = src.type === "dash" || /\.mpd/i.test(url);
 
