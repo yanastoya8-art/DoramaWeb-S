@@ -192,12 +192,25 @@ export async function extractMixdrop(embedUrl: string): Promise<string | null> {
   }
 }
 
-export async function extractStreamwish(embedUrl: string): Promise<string | null> {
+export async function extractStreamwish(embedUrl: string, env?: Env): Promise<string | null> {
   try {
     const embed = embedUrl.replace(/\/(?:f|d|v)\/([a-z0-9-]+)/i, "/e/$1");
     const parsedEmbed = new URL(embed);
     const origin = parsedEmbed.origin;
     let html = "";
+    // Use the addon's full HTML acquisition cascade first: direct fetch,
+    // configured Deno FETCH_PROXY_URL relay, then Browser Rendering when
+    // available. Lulu mirrors often return an anti-bot shell to a plain
+    // Worker fetch even though the rendered player contains the HLS config.
+    try {
+      const acquired = await fetchHtml(embed, env, { allowShort: true });
+      if (acquired && acquired.length > html.length) html = acquired;
+      if (/cdn-tnmr|premilkyway|acek-cdn|\.m3u8|sources?\s*[:=]|jwplayer|eval\s*\(/i.test(acquired)) {
+        console.log("[streamwish] player HTML acquired through fetchHtml", parsedEmbed.hostname, "bytes=", acquired.length);
+      }
+    } catch (error) {
+      console.error("[streamwish] fetchHtml acquisition failed", parsedEmbed.hostname, String(error).slice(0, 180));
+    }
     const headerVariants: Record<string, string>[] = [
       { "User-Agent": CHROME_UA, Referer: embed, Origin: origin, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
       { "User-Agent": CHROME_UA, Referer: origin + "/", Origin: origin, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
