@@ -286,17 +286,10 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
     )) add(match[1]);
     for (const match of unpacked.matchAll(/(?:https?:)?\/\/[^"'\s<>]+/gi)) add(match[0]);
 
-    // Prefer a URL explicitly declared as a player source over incidental
-    // CDN URLs found elsewhere in packed scripts (previews, thumbnails and
-    // analytics endpoints can also contain media-like hostnames).
-    const structured: string[] = [];
-    for (const match of unpacked.matchAll(
-      /(?:file|hlsUrl|playlist|source|src)\\s*[:=]\\s*["'](https?:[^"']+)["']/gi
-    )) {
-      const value = match[1].replace(/\\\\\\//g, "/").replace(/&amp;/gi, "&");
-      if (/\\.m3u8(?:$|[?#])/i.test(value)) structured.push(value);
-    }
-    const unique = [...new Set([...structured, ...candidates])];
+    // The explicit player fields (file/src/url/hls/playlist/sources) are
+    // collected before incidental script URLs above. Select a real playlist
+    // from that ordered set; never mistake an arbitrary CDN URL for a stream.
+    const unique = [...new Set(candidates)];
     if (!unique.length) {
       console.error(
         "[streamwish] no allowed CDN URL",
