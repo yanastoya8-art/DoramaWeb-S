@@ -44,7 +44,7 @@ describe("hosts", () => {
     expect(normalizeLuluEmbedUrl("not-a-url")).toBe("not-a-url");
   });
 
-  it("DOOD_HOSTS_RE acepta la familia Dood", () =>
+  it("DOOD_HOSTS_RE acepta la familia Dood", () => {
     for (const host of [
       "do7go.com",
       "playmogo.com",
