@@ -182,7 +182,7 @@ function unpackPacker(source: string): string | null {
 }
 
 // Resolve a StreamWish /e/ embed to its HLS master (token bound to this Deno IP).
-async function resolveStreamwish(embedUrl: string): Promise<{ url: string; embedUrl: string } | null> {
+async function resolveStreamwish(embedUrl: string): Promise<{ urls: string[]; embedUrl: string } | null> {
   const normalized = embedUrl
     .replace(/^https?:\/\/(?:www\.)?(?:luluvdo|luluvido)\.com(?=\/)/i, "https://luluvid.com")
     .replace(/\/(?:f|d|v)\/([a-z0-9-]+)/i, "/e/$1");
@@ -193,7 +193,7 @@ async function resolveStreamwish(embedUrl: string): Promise<{ url: string; embed
   // runtime, preserving the video path/query and keeping extraction + HLS
   // playback on one egress IP (important for signed Lulu CDN tokens).
   const hosts = isLulu
-    ? ["luluvid.com", "lulustream.com", "lulu.st"]
+    ? [parsed.hostname, "luluvid.com", "lulustream.com", "lulu.st", "luluvdo.com", "luluvido.com"]
     : [parsed.hostname];
   const embeds = [...new Set(hosts.map((host) => {
     const candidate = new URL(normalized);
@@ -234,24 +234,36 @@ async function resolveStreamwish(embedUrl: string): Promise<{ url: string; embed
               let unpacked = decoded;
               try { unpacked = decodeURIComponent(decoded.replace(/%(?![0-9a-f]{2})/gi, "%25")); } catch { /* retain */ }
               unpacked = unpackPacker(unpacked) || unpacked;
-              const candidates: string[] = [];
-              const add = (value: string | undefined) => {
+              const explicitCandidates: string[] = [];
+              const incidentalCandidates: string[] = [];
+              const add = (value: string | undefined, explicit: boolean) => {
                 if (!value) return;
                 let candidate = value.trim().replace(/\\\//g, "/").replace(/&amp;/gi, "&");
                 if (candidate.startsWith("//")) candidate = "https:" + candidate;
                 if (!/^https?:\/\//i.test(candidate)) return;
                 try {
                   const u = new URL(candidate);
-                  if (u.protocol === "https:" && hlsHostAllowed(u.hostname) &&
-                      (/\.m3u8(?:$|[?#])/i.test(u.href) || /cdn-tnmr/i.test(u.hostname))) candidates.push(u.href);
+                  // Keep only HTTPS media candidates from the known HLS CDN family.
+                  // Extensionless cdn-tnmr endpoints are retained, but are accepted
+                  // only after handleStreamwish verifies that they return #EXTM3U.
+                  if (u.protocol !== "https:" || !hlsHostAllowed(u.hostname)) return;
+                  if (!/\.m3u8(?:$|[?#])/i.test(u.href) && !/cdn-tnmr/i.test(u.hostname)) return;
+                  (explicit ? explicitCandidates : incidentalCandidates).push(u.href);
                 } catch { /* malformed media URL */ }
               };
-              for (const match of unpacked.matchAll(/["']?(?:file|src|url|hls\d*|sources?|playlist|hlsUrl)["']?\s*[:=]\s*["']([^"'<>]{8,4096})["']/gi)) add(match[1]);
-              for (const match of unpacked.matchAll(/(?:https?:)?\/\/[^"'\\\s<>]+/gi)) add(match[0]);
-              const unique = [...new Set(candidates)];
-              if (unique.length) {
-                log("streamwish", "Lulu host " + new URL(finalEmbed).hostname + " resolved " + unique.length + " CDN candidate(s) (" + ms(t0) + ")");
-                return { url: unique[0], embedUrl: finalEmbed };
+              for (const match of unpacked.matchAll(/["']?(?:file|src|url|hls\d*|sources?|playlist|hlsUrl)["']?\s*[:=]\s*["']([^"'<>]{8,4096})["']/gi)) add(match[1], true);
+              for (const match of unpacked.matchAll(/(?:https?:)?\/\/[^"'\\\s<>]+/gi)) add(match[0], false);
+              const explicit = [...new Set(explicitCandidates)];
+              const incidental = [...new Set(incidentalCandidates)].filter((url) => !explicit.includes(url));
+              const ordered = [
+                ...explicit.filter((url) => /\.m3u8(?:$|[?#])/i.test(url)),
+                ...explicit.filter((url) => !/\.m3u8(?:$|[?#])/i.test(url)),
+                ...incidental.filter((url) => /\.m3u8(?:$|[?#])/i.test(url)),
+                ...incidental.filter((url) => !/\.m3u8(?:$|[?#])/i.test(url)),
+              ];
+              if (ordered.length) {
+                log("streamwish", "Lulu host " + new URL(finalEmbed).hostname + " found " + explicit.length + " explicit and " + incidental.length + " incidental CDN candidate(s) (" + ms(t0) + ")");
+                return { urls: ordered, embedUrl: finalEmbed };
               }
               logErr("streamwish", "player HTML had no allowed CDN URL at " + new URL(finalEmbed).hostname + " (" + ms(t0) + ")");
             }
@@ -297,8 +309,12 @@ async function handleStreamwish(embedUrl: string, selfBase: string, suppliedMast
     } catch { return jsonError("invalid media url", 400); }
   } else {
     const resolved = await resolveStreamwish(embedUrl);
-    master = resolved?.url || "";
     if (resolved?.embedUrl) embedUrl = resolved.embedUrl;
+    const candidates = resolved?.urls || [];
+    if (!candidates.length) return jsonError("could not resolve streamwish embed", 502);
+    master = candidates[0];
+    // Candidate validation is performed below with the same Referer and
+    // Chrome profile used for the actual playlist request.
   }
   if (!master) return jsonError("could not resolve streamwish embed", 502);
   // Never proxy an arbitrary URL extracted from an embed. Lulu's HLS edge
@@ -312,7 +328,8 @@ async function handleStreamwish(embedUrl: string, selfBase: string, suppliedMast
   } catch {
     return jsonError("invalid resolved media url", 400);
   }
-  const hlsReferer = embedUrl.replace(/^https?:\/\/(?:www\.)?(?:luluvdo|luluvido)\.com(?=\/)/i, "https://luluvid.com");
+  // Do not canonicalize provider aliases: Lulu validates the exact embed URL.
+  const hlsReferer = embedUrl;
   const embedOrigin = new URL(hlsReferer).origin;
   const t0 = performance.now();
   try {
@@ -337,33 +354,47 @@ async function handleStreamwish(embedUrl: string, selfBase: string, suppliedMast
         "Accept": "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
       },
     ];
+    const resolved = suppliedMaster ? null : await resolveStreamwish(embedUrl);
+    const candidates = suppliedMaster ? [master] : (resolved?.urls || []);
+    if (!candidates.length) return jsonError("could not resolve streamwish embed", 502);
+    if (resolved?.embedUrl) {
+      // The exact final embed URL is the Referer required by the provider.
+      // Keep it unchanged for the master, variants, keys and media segments.
+    }
     let masterRes: Response | null = null;
-    for (let i = 0; i < attempts.length; i++) {
-      const candidate = await fetch(master, {
-        headers: attempts[i],
-        redirect: "follow",
-        signal: AbortSignal.timeout(12000),
-      });
-      if (candidate.ok) {
-        masterRes = candidate;
-        if (i > 0) log("streamwish", `master accepted fallback headers #${i + 1}`);
-        break;
+    let body = "";
+    let selectedMaster = "";
+    for (const candidateUrl of candidates) {
+      let accepted = false;
+      for (let i = 0; i < attempts.length; i++) {
+        const candidate = await fetch(candidateUrl, {
+          headers: attempts[i],
+          redirect: "follow",
+          signal: AbortSignal.timeout(12000),
+        });
+        if (candidate.ok) {
+          const candidateBody = await candidate.text();
+          if (candidateBody.trimStart().replace(/^\uFEFF/, "").startsWith("#EXTM3U")) {
+            masterRes = candidate;
+            body = candidateBody;
+            selectedMaster = candidateUrl;
+            if (i > 0) log("streamwish", `master accepted fallback headers #${i + 1}`);
+            accepted = true;
+            break;
+          }
+          logErr("streamwish", `candidate was not HLS: host=${new URL(candidateUrl).hostname}, type=${candidate.headers.get("content-type") || "unknown"}, bytes=${candidateBody.length}, body=${trunc(candidateBody, 100)}`);
+        } else {
+          logErr("streamwish", `master attempt #${i + 1} -> ${candidate.status} host=${new URL(candidateUrl).hostname} (${ms(t0)})`);
+        }
+        try { await candidate.body?.cancel(); } catch { /* release response */ }
+        if (candidate.status !== 401 && candidate.status !== 403 && candidate.status !== 429 && candidate.status < 500) {
+          break;
+        }
       }
-      logErr("streamwish", `master attempt #${i + 1} -> ${candidate.status} (${ms(t0)})`);
-      try { await candidate.body?.cancel(); } catch { /* release rejected response */ }
-      if (candidate.status !== 401 && candidate.status !== 403 && candidate.status !== 429 && candidate.status < 500) {
-        return jsonError("upstream " + candidate.status, 502);
-      }
+      if (accepted) break;
     }
-    if (!masterRes) return jsonError("upstream rejected Lulu master", 502);
-    const body = await masterRes.text();
-    if (!body.trimStart().replace(/^\uFEFF/, "").startsWith("#EXTM3U")) {
-      logErr("streamwish", `master response was not HLS: status=${masterRes.status}, type=${masterRes.headers.get("content-type") || "unknown"}, bytes=${body.length}, body=${trunc(body, 180)}`);
-      return new Response("StreamWish master was not an HLS playlist", {
-        status: 415, headers: { "Access-Control-Allow-Origin": "*" },
-      });
-    }
-    const finalMaster = masterRes.url || master;
+    if (!masterRes) return jsonError("no candidate returned a valid HLS playlist", 502);
+    const finalMaster = masterRes.url || selectedMaster;
     log("streamwish", `master -> ${masterRes.status}, ${body.length}B, host=${new URL(finalMaster).hostname} (${ms(t0)})`);
     return cors(rewriteM3u8(body, finalMaster, selfBase, hlsReferer), {
       headers: {
@@ -641,12 +672,15 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
     return headers;
   };
   try {
-    let usedChrome = false;
-    let r = await fetch(rawUrl, { method, headers: tryHeaders(MOBILE_UA), signal: AbortSignal.timeout(20000) });
+    const isLulu = /(^|\\.)(?:lulustream\\.com|luluvid\\.com|luluvdo\\.com|luluvido\\.com|lulu\\.st)$/i.test(new URL(referer || STREAMHLS_REFERER).hostname);
+    const firstUa = isLulu ? CHROME_UA : MOBILE_UA;
+    const fallbackUa = isLulu ? MOBILE_UA : CHROME_UA;
+    let usedFallback = false;
+    let r = await fetch(rawUrl, { method, headers: tryHeaders(firstUa), signal: AbortSignal.timeout(20000) });
     if (!r.ok && r.status !== 206) {
-      logErr("hls", `UA móvil → ${r.status}, reintento con Chrome: ${u.hostname}`);
-      r = await fetch(rawUrl, { method, headers: tryHeaders(CHROME_UA), signal: AbortSignal.timeout(20000) });
-      usedChrome = true;
+      logErr("hls", `primary UA → ${r.status}, retrying alternate UA: ${u.hostname}`);
+      r = await fetch(rawUrl, { method, headers: tryHeaders(fallbackUa), signal: AbortSignal.timeout(20000) });
+      usedFallback = true;
     }
     if (!r.ok && r.status !== 206) {
       logErr("hls", `FAIL ${u.pathname} → ${r.status} (${ms(t0)})`);
@@ -660,10 +694,10 @@ async function handleHls(rawUrl: string, referer: string, selfBase: string, gpFl
       // Lulu/CDN edges sometimes return an HLS playlist from an extensionless
       // endpoint or with application/octet-stream. If a hinted playlist is
       // actually an anti-bot page, retry once with the desktop browser UA.
-      if (!body.trimStart().replace(/^\uFEFF/, "").startsWith("#EXTM3U") && !usedChrome) {
+      if (!body.trimStart().replace(/^\uFEFF/, "").startsWith("#EXTM3U") && !usedFallback) {
         logErr("hls", `non-HLS response to mobile UA; retrying with Chrome: ${u.hostname}`);
         r = await fetch(rawUrl, { method, headers: tryHeaders(CHROME_UA), signal: AbortSignal.timeout(20000) });
-        usedChrome = true;
+        usedFallback = true;
         ct = r.headers.get("Content-Type") || "";
         if (r.ok || r.status === 206) body = await r.text();
       }
