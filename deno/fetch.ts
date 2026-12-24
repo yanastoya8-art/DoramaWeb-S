@@ -188,7 +188,14 @@ async function resolveStreamwish(embedUrl: string): Promise<string | null> {
   const t0 = performance.now();
   try {
     const r = await fetch(embed, {
-      headers: { "User-Agent": CHROME_UA, "Referer": `${origin}/` },
+      // Lulu checks the full embed URL as its Referer; using only the
+      // host origin can make its CDN reject the signed HLS master.
+      headers: {
+        "User-Agent": CHROME_UA,
+        "Referer": /lulustream|luluvdo|luluvido|luluvid|lulu\\.st/i.test(embed)
+          ? embed
+          : `${origin}/`,
+      },
       redirect: "follow",
       signal: AbortSignal.timeout(11000),
     });
