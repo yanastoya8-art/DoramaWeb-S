@@ -9,7 +9,34 @@ export function browserRenderingReady(env: Env): boolean {
 
 let browserRenderRateLimitedUntil = 0;
 
+// Browser Run acquisitions are account-limited. Serialize them so parallel
+// Lulu embeds do not both observe an empty session list and launch two browsers.
+let browserBindingQueue: Promise<void> = Promise.resolve();
+
 async function renderWithBrowserBinding(
+  url: string,
+  env: Env,
+  opts: {
+    referer?: string;
+    wait?: "load" | "domcontentloaded" | "networkidle0" | "networkidle2";
+    timeoutMs?: number;
+    waitForSelector?: string;
+    signal?: AbortSignal;
+    cookies?: { name: string; value: string; domain: string; path?: string }[];
+  }
+): Promise<{ html: string | null; error: string | null }> {
+  const previous = browserBindingQueue;
+  let release!: () => void;
+  browserBindingQueue = new Promise<void>((resolve) => { release = resolve; });
+  await previous;
+  try {
+    return await renderWithBrowserBindingLocked(url, env, opts);
+  } finally {
+    release();
+  }
+}
+
+async function renderWithBrowserBindingLocked(
   url: string,
   env: Env,
   opts: {
@@ -24,6 +51,7 @@ async function renderWithBrowserBinding(
   if (!env.BROWSER) return { html: null, error: "BROWSER binding is not configured" };
   let browser: any;
   let context: any;
+  let page: any;
   let reused = false;
   try {
     // Reuse a warm Browser Run session before acquiring a new one. On Free
@@ -52,7 +80,7 @@ async function renderWithBrowserBinding(
     if (reused) {
       context = await browser.createBrowserContext();
     }
-    const page = context ? await context.newPage() : await browser.newPage();
+    page = context ? await context.newPage() : await browser.newPage();
     await page.setUserAgent(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     );
@@ -96,11 +124,14 @@ async function renderWithBrowserBinding(
   } catch (error) {
     return { html: null, error: String(error).slice(0, 500) };
   } finally {
-    try { await context?.close(); } catch { /* release isolated context */ }
     try {
-      if (reused) await browser?.disconnect();
-      else await browser?.close();
-    } catch { /* release browser session */ }
+      if (context) await context.close();
+      else await page?.close();
+    } catch { /* release page/context without ending the warm session */ }
+    // Disconnect this invocation but leave the Browser Run session alive.
+    // The next queued request can discover and reconnect to it instead of
+    // consuming another rate-limited launch. Cloudflare expires idle sessions.
+    try { await browser?.disconnect(); } catch { /* remote session may already have expired */ }
   }
 }
 
