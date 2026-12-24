@@ -212,6 +212,7 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
           method: "POST",
           headers: {
             "User-Agent": CHROME_UA,
+            "Accept-Language": "es-MX,es;q=0.9,en-US;q=0.8,en;q=0.7",
             Referer: embed,
             Origin: origin,
             Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
@@ -227,7 +228,7 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
             html = body;
             diagnostic("Lulu /dl endpoint returned player configuration (" + body.length + " bytes)");
           } else {
-            diagnostic("Lulu /dl endpoint HTTP " + response.status + " without player configuration (" + body.length + " bytes)");
+            diagnostic("Lulu /dl endpoint HTTP " + response.status + " without player configuration (" + body.length + " bytes): " + body.slice(0, 220).replace(/\\s+/g, " "));
           }
         } else {
           diagnostic("Lulu /dl endpoint HTTP " + response.status);
