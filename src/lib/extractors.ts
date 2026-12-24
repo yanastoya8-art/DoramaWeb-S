@@ -404,6 +404,49 @@ export async function inspectHlsMetadata(url: string, referer: string): Promise<
   }
 }
 
+
+// Parse the actual HLS master playlist rather than inferring metadata from an
+// embed page. Only TYPE=AUDIO tracks are considered; subtitle tracks are ignored.
+export function parseHlsMetadata(playlist: string): { quality: string; audioLanguage: string } {
+  const heights: number[] = [];
+  for (const match of playlist.matchAll(/#EXT-X-STREAM-INF:([^\\r\\n]*)/gi)) {
+    const resolution = match[1].match(/(?:^|,)RESOLUTION=(\\d+)x(\\d+)/i);
+    if (resolution) heights.push(Number(resolution[2]));
+    const name = match[1].match(/(?:^|,)NAME="([^"]+)"/i)?.[1];
+    const namedHeight = name?.match(/(?:^|[^0-9])(2160|1440|1080|720|576|480|360)p?(?:$|[^0-9])/i)?.[1];
+    if (namedHeight) heights.push(Number(namedHeight));
+  }
+  const h = heights.length ? Math.max(...heights) : 0;
+  const quality = h >= 2160 ? "2160p" : h >= 1440 ? "1440p" : h >= 1080 ? "1080p" : h >= 720 ? "720p" : h >= 576 ? "576p" : h >= 480 ? "480p" : h >= 360 ? "360p" : "";
+  const names: Record<string, string> = { es:"Spanish", spa:"Spanish", en:"English", eng:"English", ja:"Japanese", jpn:"Japanese", ko:"Korean", kor:"Korean", zh:"Chinese", zho:"Chinese", pt:"Portuguese", por:"Portuguese", fr:"French", fra:"French", de:"German", deu:"German", it:"Italian", ita:"Italian", ru:"Russian", rus:"Russian" };
+  const languages = new Set<string>();
+  for (const match of playlist.matchAll(/#EXT-X-MEDIA:([^\\r\\n]*)/gi)) {
+    const attrs = match[1];
+    if (!/(?:^|,)TYPE=AUDIO(?:,|$)/i.test(attrs)) continue;
+    const code = attrs.match(/(?:^|,)LANGUAGE="([^"]+)"/i)?.[1]?.toLowerCase();
+    const name = attrs.match(/(?:^|,)NAME="([^"]+)"/i)?.[1]?.trim();
+    const language = (code && names[code]) || (name && Object.values(names).includes(name) ? name : "");
+    if (language) languages.add(language);
+  }
+  return { quality, audioLanguage: [...languages].join(" / ") };
+}
+
+// Fetch the real HLS URL with the playback Referer. Unknown metadata stays blank.
+export async function inspectHlsMetadata(url: string, referer: string): Promise<{ quality: string; audioLanguage: string }> {
+  try {
+    const origin = new URL(referer).origin;
+    const response = await netFetch("hls-metadata", url, {
+      headers: { "User-Agent": CHROME_UA, Referer: referer, Origin: origin, Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!response.ok || /text\\/html/i.test(response.headers.get("content-type") || "")) return { quality: "", audioLanguage: "" };
+    const body = await response.text();
+    return body.trimStart().startsWith("#EXTM3U") ? parseHlsMetadata(body) : { quality: "", audioLanguage: "" };
+  } catch {
+    return { quality: "", audioLanguage: "" };
+  }
+}
 export function findMediaUrl(html: string): { url: string; isHls: boolean; quality?: string; audioLanguage?: string } | null {
   // OK.ru serializes player configuration as HTML-escaped JSON. Decode
   // entities before scanning so the URL match ends at its closing quote.
@@ -835,6 +878,10 @@ export async function addEmbedStreams(args: {
         catch { /* keep direct response for final parse */ }
       }
       const mediaItems = findMediaUrls(html).slice(0, 8);
+      const inspectedItems = await Promise.all(mediaItems.map(async (media) => ({
+        ...media,
+        ...(media.isHls ? await inspectHlsMetadata(media.url, embed) : {}),
+      })));
       const inspectedItems = await Promise.all(mediaItems.map(async (media) => ({
         ...media,
         ...(media.isHls ? await inspectHlsMetadata(media.url, embed) : {}),
