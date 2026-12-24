@@ -118,6 +118,19 @@ export async function streamRoute(
         typeof st.url === "string" && /^https?:\/\//i.test(st.url) &&
         !isDecoyUrl(st.url)
     );
+    // Strip provider-supplied quality/audio-language decorations from
+    // both visible Stremio fields. Keep the actual provider/source names.
+    const stripStreamLabels = (value: unknown): string =>
+      String(value || "")
+        .replace(/\\s*\\[[^\\]]*(?:\\b(?:2160|1440|1080|720|576|480|360)p\\b|Audio\\s*:|Language\\s*:)[^\\]]*\\]/gi, "")
+        .replace(/\\s*(?:·|\\||,)\\s*(?:\\b(?:2160|1440|1080|720|576|480|360)p\\b|Audio\\s*:\\s*[^|,\\]]+|Language\\s*:\\s*[^|,\\]]+)/gi, "")
+        .replace(/\\s{2,}/g, " ")
+        .trim();
+    result.streams = result.streams.map((st: { name?: string; title?: string }) => ({
+      ...st,
+      ...(st.name ? { name: stripStreamLabels(st.name) } : {}),
+      ...(st.title ? { title: stripStreamLabels(st.title) } : {}),
+    }));
     // Only playable streams are exposed. Empty providers and upstream
     // failures are intentionally silent in Stremio's stream list.
     const payload = { streams: result.streams };
