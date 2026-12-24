@@ -148,13 +148,13 @@ export async function extractDood(
     // Browser Rendering can execute the Dood player and expose its final
     // signed MP4 directly on the video element, without leaving /pass_md5
     // in the rendered DOM. Prefer that live URL when present.
-    const renderedVideo = html.match(/<(?:video|source)\\b[^>]*\\bsrc=[\"']([^\"']+)[\"']/i)?.[1];
+    const renderedVideo = html.match(/<(?:video|source)\b[^>]*\bsrc=[\"']([^\"']+)[\"']/i)?.[1];
     if (renderedVideo) {
       try {
         const media = new URL(renderedVideo.replace(/&amp;/gi, "&"));
         if (
           media.protocol === "https:" &&
-          /(^|\\.)cloudatacdn\\.com$/i.test(media.hostname) &&
+          /(^|\.)cloudatacdn\.com$/i.test(media.hostname) &&
           media.searchParams.has("token") &&
           media.searchParams.has("expiry")
         ) {
@@ -164,7 +164,7 @@ export async function extractDood(
         // Fall through to the pass_md5 resolver for malformed player output.
       }
     }
-    const m = html?.match(/\\/pass_md5\\/[A-Za-z0-9-]+\\/[a-zA-Z0-9]+/);
+    const m = html?.match(/\/pass_md5\/[A-Za-z0-9-]+\/[a-zA-Z0-9]+/);
     const code = m?.[0].split("/").pop() || "";
     if (!m || !code) return null;
     const r = await netFetch("direct", `${origin}${m[0]}`, {
