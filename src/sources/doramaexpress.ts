@@ -16,7 +16,7 @@ const DORAMAEXPRESS_BASE = "https://doramaexpress.com";
  * families rather than stopping at the first selected tab. */
 export function extractDoramaExpressEmbeds(html: string): string[] {
   const found = new Set<string>();
-  const supportedHost = /(earnvid|morencius|filemoon|byse|playmogo|dood|do7go|ds2play|dsvplay|ok[.]ru|odnoklassniki|abyss|uqload|lulu|streamwish|mixdrop|savefiles|streamhls)/i;
+  const supportedHost = /(^|[.])(ok[.]ru|odnoklassniki|pixeldrain[.]com)$/i;
   const add = (raw: string, depth = 0) => {
     if (!raw || depth > 3) return;
     let value = decodeEntities(raw.trim()).replace(/\\\//g, "/").replace(/&amp;/gi, "&");
