@@ -242,7 +242,7 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
     // luplaylu.com edge still serves the same file code. Try exactly one
     // canonical edge fallback (not a mirror fan-out) before the challenged
     // embed page, and keep the original embed URL for the final HLS Referer.
-    if (!html && /(^|\\.)(?:lulustream\\.com|luluvid\\.com|luluvdo\\.com|luluvido\\.com|lulu\\.st)$/i.test(parsedEmbed.hostname) &&
+    if (!html && /(^|\.)(?:lulustream\.com|luluvid\.com|luluvdo\.com|luluvido\.com|lulu\.st)$/i.test(parsedEmbed.hostname) &&
         parsedEmbed.hostname.toLowerCase() !== "luplaylu.com") {
       try {
         const fallbackEmbed = new URL(embed);
@@ -265,7 +265,7 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
         });
         if (response.ok) {
           const body = await response.text();
-          if (/eval\\s*\\(|sources?\\s*[:=]|file\\s*[:=]|\\.m3u8/i.test(body)) {
+          if (/eval\s*\(|sources?\s*[:=]|file\s*[:=]|\.m3u8/i.test(body)) {
             html = body;
             diagnostic("Lulu canonical edge /dl resolved " + parsedEmbed.hostname + " via luplaylu.com (" + body.length + " bytes)");
           } else {
