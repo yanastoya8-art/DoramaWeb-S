@@ -360,32 +360,82 @@ function normalizeAudioLanguage(value: unknown): string {
 /** Read only explicit provider fields. URL paths are not reliable evidence
  * for quality, and generic language fields can describe subtitle tracks. */
 export function streamMediaInfo(_url: string, context = ""): { quality: string; audioLanguage: string } {
-  const qualityField = context.match(/(?<![A-Za-z])["']?(?:quality|resolution|videoQuality|video_quality|maxHeight|height|video_resolution|videoResolution|res)["']?\s*[:=]\s*["']?([^"',}\]]{1,32})/i)?.[1];
-  // Never infer quality from a filename: providers may reuse a rendition
-  // label even when the returned file is transcoded or capped downstream.
-  // Use explicit source-object fields or the actual HLS master playlist only.
-  const quality = normalizeQuality(qualityField);
-  // Extract every explicit audio/dub field. Provider payloads commonly
-  // contain more than one audio track, and a single .match() silently kept
-  // only the first one. Generic "lang"/"language" fields are accepted only
-  // when the same payload has no subtitle metadata, since those fields often
-  // describe captions rather than the soundtrack.
+  let quality = "";
+  const audioValues = new Set<string>();
+  const explicitAudioKeys = new Set([
+    "audiolanguage", "audio_language", "audiolang", "audio_lang",
+    "languageaudio", "language_audio", "dublanguage", "dub_language",
+    "audiotracklanguage", "audio_track_language", "audio_track", "audiotrack",
+  ]);
+  const qualityKeys = new Set([
+    "quality", "resolution", "videoquality", "video_quality",
+    "maxheight", "height", "video_resolution", "videoresolution", "res",
+  ]);
+  const addAudio = (value: unknown) => {
+    if (typeof value !== "string" && typeof value !== "number") return;
+    const language = normalizeAudioLanguage(String(value));
+    if (language) audioValues.add(language);
+  };
+  // Provider APIs often return nested JSON: a top-level lang may describe
+  // subtitles, while tracks[].language is audio only when kind/type says audio.
+  // Parse structure first so subtitle metadata cannot leak into the audio label.
+  try {
+    const parsed: unknown = JSON.parse(context);
+    const visit = (value: unknown, audioTrackContext = false, depth = 0): void => {
+      if (depth > 8 || value == null) return;
+      if (Array.isArray(value)) {
+        for (const item of value) visit(item, audioTrackContext, depth + 1);
+        return;
+      }
+      if (typeof value !== "object") return;
+      const obj = value as Record<string, unknown>;
+      const kind = String(obj.kind ?? obj.type ?? obj.trackType ?? obj.track_type ?? "").toLowerCase();
+      const isSubtitle = /subtitle|caption|text/.test(kind);
+      const isAudio = /audio/.test(kind) || audioTrackContext;
+      for (const [key, field] of Object.entries(obj)) {
+        const normalizedKey = key.replace(/[-\s]/g, "_").toLowerCase();
+        if (!quality && qualityKeys.has(normalizedKey)) quality = normalizeQuality(field);
+        if (explicitAudioKeys.has(normalizedKey)) {
+          if (Array.isArray(field)) field.forEach(addAudio);
+          else if (typeof field === "object" && field) {
+            const track = field as Record<string, unknown>;
+            addAudio(track.language ?? track.lang ?? track.code ?? track.label);
+          } else addAudio(field);
+        } else if (isAudio && /^(?:lang|language|code|label)$/.test(normalizedKey)) {
+          addAudio(field);
+        }
+        if (field && typeof field === "object") {
+          const childIsTrackList = /^(?:tracks|tracklist|track_list|streams|audio_tracks)$/.test(normalizedKey);
+          visit(field, isAudio || childIsTrackList, depth + 1);
+        }
+      }
+      // A generic language field is accepted at the root only when no
+      // subtitle/caption structure is present anywhere in this payload.
+      if (depth === 0 && !/subtitle|subtitles|caption|captions/i.test(context)) {
+        addAudio(obj.lang);
+        addAudio(obj.language);
+      }
+    };
+    visit(parsed);
+  } catch {
+    // Non-JSON player configs are handled by the conservative text fallback.
+  }
+  if (!quality) {
+    const qualityField = context.match(/(?<![A-Za-z])["']?(?:quality|resolution|videoQuality|video_quality|maxHeight|height|video_resolution|videoResolution|res)["']?\s*[:=]\s*["']?([^"',}\]]{1,32})/i)?.[1];
+    quality = normalizeQuality(qualityField);
+  }
   const hasSubtitleContext = /subtitle|subtitles|caption|captions/i.test(context);
-  const audioValues: string[] = [];
   const patterns = [
-    /(?<![A-Za-z])["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio_track|audioTrack|audio)["']?\s*[:=]\s*(?:["']([^"']+)["']|\[([^\]]+)\])/gi,
+    /(?<![A-Za-z])["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio_track|audioTrack)["']?\s*[:=]\s*(?:["']([^"']+)["']|\[([^\]]+)\])/gi,
     ...(!hasSubtitleContext ? [/(?<![A-Za-z])["']?(?:lang|language)["']?\s*[:=]\s*(?:["']([^"']+)["']|\[([^\]]+)\])/gi] : []),
   ];
   for (const pattern of patterns) {
     for (const match of context.matchAll(pattern)) {
       const raw = match[1] || match[2] || "";
-      for (const value of raw.split(/[,|]/)) {
-        const language = normalizeAudioLanguage(value.replace(/["']/g, "").trim());
-        if (language) audioValues.push(language);
-      }
+      for (const value of raw.split(/[,|]/)) addAudio(value.replace(/["']/g, "").trim());
     }
   }
-  return { quality, audioLanguage: [...new Set(audioValues)].join(" / ") };
+  return { quality, audioLanguage: [...audioValues].join(" / ") };
 }
 
 /** Parse actual HLS master-playlist metadata. These values describe the
