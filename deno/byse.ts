@@ -155,7 +155,7 @@ function solveBysePow(nonce: string, difficulty: number): string {
 }
 
 // Cadena completa challenge→attest→captcha→verify→playback → master m3u8.
-async function resolveByse(embedUrl: string, H: ByseHelpers): Promise<string | null> {
+async function resolveByse(embedUrl: string, H: ByseHelpers): Promise<{ master: string; referer: string } | null> {
   const { logErr, log, ms, trunc, errText } = H;
   const t0 = performance.now();
   const m = embedUrl.match(/\/e\/([a-z0-9]+)/i);
@@ -291,7 +291,10 @@ async function resolveByse(embedUrl: string, H: ByseHelpers): Promise<string | n
       return null;
     }
     log("byse", `resolve ${embedUrl} → ${frame.host} → master ${trunc(master, 120)} (${ms(t0)})`);
-    return master;
+    // Keep the exact inner iframe URL used by the provider's player API.
+    // Its CDN may reject the parent embed origin even though the API calls
+    // succeeded; every HLS playlist, key and segment must retain this Referer.
+    return { master, referer: frameUrl || (parentOrigin ? parentOrigin + "/" : embedUrl) };
   } catch (e) {
     logErr("byse", `resolve THROW ${embedUrl} → ${errText(e)} (${ms(t0)})`);
     return null;
@@ -326,16 +329,16 @@ export async function handleByse(
     logErr("byse", `url sin forma /e/<code> o host local: ${trunc(embedUrl, 160)}`);
     return jsonError("host not allowed", 403);
   }
-  const master = await resolveByse(embedUrl, H);
-  if (!master) return jsonError("could not resolve byse embed", 502);
+  const resolved = await resolveByse(embedUrl, H);
+  if (!resolved) return jsonError("could not resolve byse embed", 502);
+  const master = resolved.master;
+  const referer = resolved.referer;
   const t0 = performance.now();
   try {
-    // El CDN no exige Referer (verificado); pasamos el origin del embed por
-    // cortesía y caemos a sin cabeceras si se queja.
-    const embed = new URL(embedUrl);
-    const frame = `https://${embed.hostname}/`;
+    // Preserve the actual iframe URL used during attestation/playback.
+    // The CDN can bind playback to that origin rather than the parent page.
     let masterRes = await fetch(master, {
-      headers: { "User-Agent": BYSE_UA, "Referer": frame, "Origin": embed.origin },
+      headers: { "User-Agent": BYSE_UA, "Referer": referer, "Origin": new URL(referer).origin },
       signal: AbortSignal.timeout(12000),
     });
     if (!masterRes.ok) {
@@ -348,7 +351,11 @@ export async function handleByse(
     }
     const text = await masterRes.text();
     log("byse", `master → ${masterRes.status}, ${text.length}B reescrito (${ms(t0)})`);
-    return cors(rewriteM3u8(text, master, selfBase, frame), {
+    if (!text.trimStart().replace(/^\uFEFF/, "").startsWith("#EXTM3U")) {
+      logErr("byse", `master no es HLS: ${text.slice(0, 120).replace(/\\s+/g, " ")} (${ms(t0)})`);
+      return new Response("Byse master URL returned non-HLS content", { status: 415, headers: { "Access-Control-Allow-Origin": "*" } });
+    }
+    return cors(rewriteM3u8(text, masterRes.url || master, selfBase, referer), {
       headers: { "Content-Type": "application/vnd.apple.mpegurl", "Cache-Control": "no-cache" },
     });
   } catch (e) {
