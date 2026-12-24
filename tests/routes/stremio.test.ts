@@ -198,8 +198,19 @@ describe("streamRoute", () => {
       { url: "https://cdn.example/real.m3u8", name: "Real · 1080p · Audio: Spanish", title: "▶ Provider [1080p · Audio: Spanish]" },
     ]);
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
-    expect(kv.store.has("stream:v41:dlat:foo-1x1")).toBe(true);
-    expect(kv.ttls.get("stream:v41:dlat:foo-1x1")).toBe(30 * 60);
+    expect(kv.store.has("stream:v42:dlat:foo-1x1")).toBe(true);
+    expect(kv.ttls.get("stream:v42:dlat:foo-1x1")).toBe(30 * 60);
+  });
+
+  it("promotes split provider metadata suffixes into the visible stream name", async () => {
+    const { env } = envWithKv();
+    mockedGetStreams.mockResolvedValueOnce({
+      streams: [{ url: "https://cdn.example/video.mp4", name: "OneTouch", title: "▶ OneTouch [720p] [Audio: Spanish]" }],
+      sources: [],
+    });
+    const res = await streamRoute(url("/stream/series/onetouch%3Afoo.json"), env);
+    const payload = (await res!.json()) as any;
+    expect(payload.streams[0].name).toBe("OneTouch · 720p · Audio: Spanish");
   });
 
   it("sin streams reales devuelve una lista vacía y no cachea", async () => {
@@ -221,7 +232,7 @@ describe("streamRoute", () => {
   it("sirve de caché sin llamar a getStreams", async () => {
     const { env } = envWithKv();
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
-    kv.store.set("stream:v41:x", JSON.stringify({ streams: [{ url: "u" }] }));
+    kv.store.set("stream:v42:x", JSON.stringify({ streams: [{ url: "u" }] }));
     const res = await streamRoute(url("/stream/series/x.json"), env);
     expect(await res!.json()).toEqual({ streams: [{ url: "u" }] });
     expect(mockedGetStreams).not.toHaveBeenCalled();
