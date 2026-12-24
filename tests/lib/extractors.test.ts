@@ -69,7 +69,7 @@ describe("extractors puros", () => {
         return new Response("<html>" + "x".repeat(650) + "</html>", { status: 200 });
       }
       if (url.includes("allorigins.win")) {
-        return new Response("<script>var x='\\\\/pass_md5\\\\/hash123\\\\/dood123';</script>" + "x".repeat(650), { status: 200 });
+        return new Response("<script>var x='\/pass_md5\/hash123\/dood123';</script>" + "x".repeat(650), { status: 200 });
       }
       if (url.includes("/pass_md5/hash123/dood123")) {
         return new Response("https://cdn.example/video~", { status: 200 });
