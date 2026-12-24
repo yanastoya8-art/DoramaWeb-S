@@ -2,7 +2,6 @@ import { Env } from "../lib/types";
 import { cleanTitle, decodeEntities } from "../lib/html";
 import { dooplayEpisodeList } from "./dooplay/parser";
 import { SourceBase, SourceCard, SourceEpisode } from "./base";
-import { renderPageDiagnostic } from "../lib/render";
 
 const DORAMAEXPRESS_BASE = "https://doramaexpress.com";
 
@@ -123,32 +122,10 @@ class DoramaExpressSource extends SourceBase {
     }));
   }
 
-  protected async extractEmbeds(
-    html: string,
-    slug: string,
-    env?: Env
-  ): Promise<string[]> {
-    const found = new Set(extractDoramaExpressEmbeds(html));
-    const missingVisibleTabs =
-      ![...found].some((url) => /abyss/i.test(url)) ||
-      ![...found].some((url) => /dood|do7go|playmogo/i.test(url));
-    // DoramaExpress fills some server URLs after its player-tab JavaScript
-    // runs. The static HTML has the labels but no data-url; render only those
-    // pages so we don't spend browser-rendering quota on ordinary episodes.
-    if (missingVisibleTabs && env) {
-      try {
-        const rendered = await renderPageDiagnostic(this.buildPageUrl(slug), env, {
-          wait: "load",
-          waitForSelector: "button.ypp-card, [data-url], iframe[src]",
-          clickText: ["Ver ahora", "Abyss", "Doodstream"],
-          timeoutMs: 18000,
-        });
-        if (rendered.html) {
-          for (const embed of extractDoramaExpressEmbeds(rendered.html)) found.add(embed);
-        }
-      } catch { /* retain static embeds; unresolved tabs are omitted */ }
-    }
-    return [...found];
+  protected async extractEmbeds(html: string): Promise<string[]> {
+    // Static HTML only: do not launch Browser Rendering to discover disabled
+    // player tabs. Only OK.ru and Pixeldrain URLs pass the parser allowlist.
+    return extractDoramaExpressEmbeds(html);
   }
 
 
