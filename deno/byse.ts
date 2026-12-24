@@ -237,7 +237,7 @@ async function resolveByse(embedUrl: string, H: ByseHelpers): Promise<{ master: 
     const deviceId = jar.get("byse_device_id") || rndId("dv");
     const attest = await (await post("access/attest", {
       viewer_id: viewerId,
-      device_id: "",
+      device_id: deviceId,
       challenge_id: ch.challenge_id,
       nonce: ch.nonce,
       signature: byseB64u(new Uint8Array(sig)),
