@@ -468,7 +468,11 @@ export async function addEmbedStreams(args: {
     const isLulu = /lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(embed);
     const title = isLulu ? "lulu" : "streamwish";
     let renderedMedia: { url: string; isHls: boolean } | null = null;
-    if (env) {
+    try {
+      const staticHtml = await fetchHtml(embed, env, { allowShort: true });
+      renderedMedia = findMediaUrl(staticHtml);
+    } catch { /* browser rendering is the fallback */ }
+    if (!renderedMedia && env) {
       try {
         const rendered = await renderPage(embed, env, {
           referer: embed,
@@ -656,7 +660,11 @@ export async function addEmbedStreams(args: {
   // and playlist/segment playback on the Deno relay's stable egress.
   if (/morencius/i.test(embed)) {
     let renderedMedia: { url: string; isHls: boolean } | null = null;
-    if (env && denoBase) {
+    try {
+      const staticHtml = await fetchHtml(embed, env, { allowShort: true });
+      renderedMedia = findMediaUrl(staticHtml);
+    } catch { /* browser rendering is the fallback */ }
+    if (!renderedMedia && env && denoBase) {
       try {
         const rendered = await renderPage(embed, env, {
           referer: embed,
