@@ -204,7 +204,7 @@ async function isLuluUploadUnavailable(embedUrl: string, env?: Env): Promise<boo
     const parsed = new URL(embed);
     const fileCode = parsed.pathname.match(/^\/(?:e|d|f|v)\/([a-z0-9-]+)/i)?.[1];
     if (!fileCode) return false;
-    const cacheKey = "lulu-health:v1:" + fileCode;
+    const cacheKey = "lulu-health:v2:" + fileCode;
     const cached = await env.STREAM_CACHE.get(cacheKey);
     if (cached === "dead") return true;
     if (cached === "ok") return false;
@@ -244,7 +244,7 @@ async function isLuluUploadUnavailable(embedUrl: string, env?: Env): Promise<boo
       return true;
     }
     if (status === "ok") {
-      await env.STREAM_CACHE.put(cacheKey, "ok", { expirationTtl: 5 * 60 });
+      await env.STREAM_CACHE.put(cacheKey, "ok", { expirationTtl: 45 });
     }
   } catch (error) {
     console.log("[streams] Lulu availability preflight skipped: " + String(error).slice(0, 180));
