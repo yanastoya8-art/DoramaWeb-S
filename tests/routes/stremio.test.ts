@@ -180,7 +180,7 @@ describe("streamRoute", () => {
     const { env } = envWithKv();
     mockedGetStreams.mockResolvedValueOnce({
       streams: [
-        { url: "https://cdn.example/real.m3u8", name: "Real" },
+        { url: "https://cdn.example/real.m3u8", name: "Real", title: "▶ Provider [1080p · Audio: Spanish]" },
         { externalUrl: "https://test-videos.co.uk/decoy.mp4", name: "Decoy" },
       ],
       sources: [
@@ -195,11 +195,11 @@ describe("streamRoute", () => {
     const payload = (await res!.json()) as any;
     expect(mockedGetStreams).toHaveBeenCalledWith("dlat:foo-1x1", env);
     expect(payload.streams).toEqual([
-      { url: "https://cdn.example/real.m3u8", name: "Real" },
+      { url: "https://cdn.example/real.m3u8", name: "Real · 1080p · Audio: Spanish", title: "▶ Provider [1080p · Audio: Spanish]" },
     ]);
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
-    expect(kv.store.has("stream:v37:dlat:foo-1x1")).toBe(true);
-    expect(kv.ttls.get("stream:v37:dlat:foo-1x1")).toBe(30 * 60);
+    expect(kv.store.has("stream:v38:dlat:foo-1x1")).toBe(true);
+    expect(kv.ttls.get("stream:v38:dlat:foo-1x1")).toBe(30 * 60);
   });
 
   it("sin streams reales devuelve una lista vacía y no cachea", async () => {
@@ -221,7 +221,7 @@ describe("streamRoute", () => {
   it("sirve de caché sin llamar a getStreams", async () => {
     const { env } = envWithKv();
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
-    kv.store.set("stream:v37:x", JSON.stringify({ streams: [{ url: "u" }] }));
+    kv.store.set("stream:v38:x", JSON.stringify({ streams: [{ url: "u" }] }));
     const res = await streamRoute(url("/stream/series/x.json"), env);
     expect(await res!.json()).toEqual({ streams: [{ url: "u" }] });
     expect(mockedGetStreams).not.toHaveBeenCalled();
