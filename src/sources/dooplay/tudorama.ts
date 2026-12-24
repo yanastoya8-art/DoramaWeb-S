@@ -102,7 +102,7 @@ class TudoramaSource extends SourceBase {
               url: item.url || item.link || "",
               name: item.name || item.server || "server",
               type: item.type || "embed",
-              metadata: JSON.stringify(item),
+              metadata: JSON.stringify({ ...item, audioLanguage: item.audioLanguage || item.lang || item.languageAudio }),
             }));
           }
         }
