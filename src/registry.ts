@@ -16,7 +16,6 @@ import { kplaySource } from "./sources/kdramasplay";
 import { yandiSource } from "./sources/yandispoiler";
 import { doramasflixSource } from "./sources/doramasflix";
 import { tudoramaSource } from "./sources/dooplay/tudorama";
-import { pandramaSource } from "./sources/pandrama";
 import { doramaYtSource } from "./sources/doramasyt";
 import { doramaSubSource } from "./sources/doramasub";
 import { kisskhSource } from "./sources/kiss/kisskh";
@@ -57,7 +56,7 @@ const REGISTRY: RegistryEntry[] = [
   { source: yandiSource, page: 24, directoryOrder: 7, enabled: true },
   { source: doramasflixSource, page: 20, directoryOrder: 0, enabled: true },
   { source: tudoramaSource, page: 24, directoryOrder: 5, enabled: true },
-  { source: pandramaSource, page: 48, directoryOrder: 14, enabled: true },
+  // Pandrama desactivado por solicitud del usuario (2026-12-24).
   { source: doramaYtSource, page: 24, directoryOrder: 3, enabled: true },
   { source: doramaSubSource, page: 24, directoryOrder: 4, enabled: true },
   { source: kisskhSource, page: 24, directoryOrder: 8, enabled: true },
