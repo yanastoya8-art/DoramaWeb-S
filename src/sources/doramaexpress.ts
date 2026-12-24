@@ -129,10 +129,7 @@ class DoramaExpressSource extends SourceBase {
     env?: Env
   ): Promise<string[]> {
     const found = new Set(extractDoramaExpressEmbeds(html));
-    const missingVisibleTabs = [
-      { label: /abyss/i, host: /abyss/i },
-      { label: /doodstream|dood\s*stream/i, host: /dood|do7go|playmogo/i },
-    ].some(({ label, host }) => label.test(html) && ![...found].some((url) => host.test(url)));
+    const missingVisibleTabs = found.size < 5;
     // DoramaExpress fills some server URLs after its player-tab JavaScript
     // runs. The static HTML has the labels but no data-url; render only those
     // pages so we don't spend browser-rendering quota on ordinary episodes.
