@@ -649,10 +649,7 @@ export async function addEmbedStreams(args: {
   const { embed, epSlug, label, prefix, denoBase, add, env } =
     args;
   const infoFromEmbed = streamMediaInfo(embed, args.providerMetadata || "");
-  const infoLabel = (quality = infoFromEmbed.quality, audioLanguage = infoFromEmbed.audioLanguage) => {
-    const parts = [quality, audioLanguage ? "Audio: " + audioLanguage : ""].filter(Boolean);
-    return parts.length ? " [" + parts.join(" · ") + "]" : "";
-  };
+  const infoLabel = () => "";
   // Do not return browser-only embed pages as if they were streams.
   // Unsupported or unresolved providers are omitted from Stremio's player list.
   const ext = () => {};
@@ -894,17 +891,12 @@ export async function addEmbedStreams(args: {
       if (media) {
         // Uqload commonly exposes only a generic master.m3u8 URL; its
         // quality/audio details live in the playlist, not the embed HTML.
-        const playlistInfo = media.isHls
-          ? await inspectHlsMetadata(media.url, embed)
-          : { quality: "", audioLanguage: "" };
-        const quality = playlistInfo.quality || media.quality || "";
-        const audioLanguage = playlistInfo.audioLanguage || media.audioLanguage || "";
         const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
         const ext = media.isHls ? "m3u8" : "mp4";
         const target = new URL(media.isHls ? "/proxy/m3u8" : "/proxy/mp4", workerBase);
         target.searchParams.set("url", media.url);
         target.searchParams.set("ref", embed);
-        const infoSuffix = infoLabel(quality, audioLanguage);
+        const infoSuffix = ;
         add({
           url: target.toString(),
           name: `${label} ${media.isHls ? "HLS" : "MP4"}${infoSuffix}`,
@@ -983,12 +975,7 @@ export async function addEmbedStreams(args: {
       }
       const mediaItems = findMediaUrls(html).slice(0, 8);
       const inspectedItems = await Promise.all(mediaItems.map(async (media) => {
-        const playlistInfo = media.isHls ? await inspectHlsMetadata(media.url, embed) : { quality: "", audioLanguage: "" };
-        return {
-          ...media,
-          quality: playlistInfo.quality || media.quality || "",
-          audioLanguage: playlistInfo.audioLanguage || media.audioLanguage || "",
-        };
+        return media;
       }));
       const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
       for (let index = 0; index < inspectedItems.length; index++) {
@@ -999,8 +986,8 @@ export async function addEmbedStreams(args: {
         target.searchParams.set("ref", embed);
         add({
           url: target.toString(),
-          name: label + " " + (media.isHls ? "HLS" : "MP4") + infoLabel(media.quality || infoFromEmbed.quality, media.audioLanguage || infoFromEmbed.audioLanguage),
-          title: "▶ " + hostFromEmbed(embed) + " — " + label + infoLabel(media.quality || infoFromEmbed.quality, media.audioLanguage || infoFromEmbed.audioLanguage),
+          name: label + " " + (media.isHls ? "HLS" : "MP4") + ,
+          title: "▶ " + hostFromEmbed(embed) + " — " + label + ,
           behaviorHints: {
             notWebReady: false,
             filename: epSlug + "." + (media.isHls ? "m3u8" : "mp4"),
