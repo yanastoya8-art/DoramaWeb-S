@@ -228,7 +228,7 @@ describe("streamRoute", () => {
     mockedGetStreams.mockResolvedValueOnce({ streams: [{ url: "https://cdn.example/good.m3u8", name: "Good" }, { url: "https://cdn.example/bad.m3u8", name: "Bad" }], sources: [] });
     try {
       const res = await streamRoute(url("/stream/series/dlat%3Aprobe.json"), env);
-      expect((await res!.json()).streams.map((stream: any) => stream.name)).toEqual(["Good"]);
+      expect(((await res!.json()) as any).streams.map((stream: any) => stream.name)).toEqual(["Good"]);
     } finally { vi.unstubAllGlobals(); }
   });
   it("sin streams reales devuelve una lista vacía y no cachea", async () => {
