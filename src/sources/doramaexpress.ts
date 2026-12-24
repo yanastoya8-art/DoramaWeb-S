@@ -141,6 +141,7 @@ class DoramaExpressSource extends SourceBase {
         const rendered = await renderPageDiagnostic(this.buildPageUrl(slug), env, {
           wait: "load",
           waitForSelector: "button.ypp-card, [data-url], iframe[src]",
+          clickText: ["Abyss", "Doodstream"],
           timeoutMs: 18000,
         });
         if (rendered.html) {
