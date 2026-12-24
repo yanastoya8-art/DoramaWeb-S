@@ -40,7 +40,7 @@ describe("extractors puros", () => {
   it("uses the rendered signed Dood video URL when Browser Rendering exposes it", async () => {
     const signed = "https://fff287l.cloudatacdn.com/path/video~?token=abc123&expiry=1798142928858";
     const html = `<html><video class="vjs-tech" src="${signed}"></video>` + "x".repeat(600) + "</html>";
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(html, { status: 200 })));
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).includes("cloudatacdn.com") ? new Response("ftyp", { status: 206, headers: { "Content-Type": "video/mp4" } }) : new Response(html, { status: 200 })));
     try {
       const streams: any[] = [];
       const handled = await addEmbedStreams({
