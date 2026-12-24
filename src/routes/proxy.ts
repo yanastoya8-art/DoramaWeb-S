@@ -200,7 +200,7 @@ export async function proxySeg(request: Request, url: URL): Promise<Response> {
           const rootReferer = new URL(referer).origin + "/";
           if (rootReferer !== referer) {
             const rootHeaders: Record<string, string> = {
-              ...proxyHeaders(rootReferer),
+              ...proxyHeaders(rootReferer, desktop),
               "User-Agent": CHROME_UA,
               Accept: "*/*",
             };
