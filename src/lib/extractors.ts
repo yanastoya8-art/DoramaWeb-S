@@ -391,32 +391,32 @@ export function streamMediaInfo(_url: string, context = ""): { quality: string; 
 /** Parse actual HLS master-playlist metadata. These values describe the
  * delivered stream, not the embed page or subtitle tracks. */
 export function parseHlsMetadata(playlist: string): { quality: string; audioLanguage: string } {
-  const heights: number[] = [];
-  for (const match of playlist.matchAll(/#EXT-X-STREAM-INF:([^\r\n]*)/gi)) {
+  const resolutionHeights: number[] = [];
+  const namedHeights: number[] = [];
+  const providerHeights: number[] = [];
+  for (const match of playlist.matchAll(/#EXT-X-STREAM-INF:([^\\r\\n]*)/gi)) {
     const attrs = match[1];
-    const resolution = attrs.match(/(?:^|,)RESOLUTION=(\d+)x(\d+)/i);
-    if (resolution) heights.push(Number(resolution[2]));
+    // RESOLUTION is the authoritative encoded variant size. Do not let a
+    // stale provider QUALITY/NAME label override the actual pixel dimensions.
+    const resolution = attrs.match(/(?:^|,)RESOLUTION=(\\d+)x(\\d+)/i);
+    if (resolution) resolutionHeights.push(Number(resolution[2]));
     const name = attrs.match(/(?:^|,)NAME="([^"]+)"/i)?.[1];
     const namedHeight = name?.match(/(?:^|[^0-9])(2160|1440|1080|720|576|480|360)p?(?:$|[^0-9])/i)?.[1];
-    if (namedHeight) heights.push(Number(namedHeight));
-    // Some providers (notably OK.ru) include a symbolic QUALITY attribute
-    // even when a client-facing label is absent.
+    if (namedHeight) namedHeights.push(Number(namedHeight));
     const providerQuality = attrs.match(/(?:^|,)QUALITY=([^,]+)/i)?.[1]?.replace(/["']/g, "").toLowerCase();
     const qualityHeight: Record<string, number> = {
       "4k": 2160, uhd: 2160, "2160p": 2160, "1440p": 1440,
-      "1080p": 1080, fhd: 1080, "fullhd": 1080, "720p": 720,
+      "1080p": 1080, fhd: 1080, fullhd: 1080, "720p": 720,
       hd: 720, "576p": 576, "480p": 480, sd: 480, "360p": 360,
     };
-    if (providerQuality && qualityHeight[providerQuality]) heights.push(qualityHeight[providerQuality]);
+    if (providerQuality && qualityHeight[providerQuality]) providerHeights.push(qualityHeight[providerQuality]);
   }
-  // A master playlist can advertise several renditions (e.g. 720p and
-  // 1080p), but Stremio's adaptive player may actually select a lower one.
-  // Reporting the maximum as if it were the delivered resolution is
-  // misleading. Only publish a fixed quality when every advertised variant
-  // agrees; otherwise leave the label blank.
-  const distinctHeights = [...new Set(heights.filter((height) => Number.isFinite(height) && height > 0))];
-  const fixedHeight = distinctHeights.length === 1 ? distinctHeights[0] : 0;
-  const quality = fixedHeight ? (fixedHeight >= 2160 ? "2160p" : fixedHeight >= 1440 ? "1440p" : fixedHeight >= 1080 ? "1080p" : fixedHeight >= 720 ? "720p" : fixedHeight >= 576 ? "576p" : fixedHeight >= 480 ? "480p" : "360p") : "";
+  // Prefer measured variant dimensions; use human-readable labels only when
+  // the playlist omits RESOLUTION altogether. Always show the maximum.
+  const heights = resolutionHeights.length ? resolutionHeights
+    : namedHeights.length ? namedHeights : providerHeights;
+  const maxHeight = heights.length ? Math.max(...heights.filter((height) => Number.isFinite(height) && height > 0)) : 0;
+  const quality = maxHeight ? (maxHeight >= 2160 ? "2160p" : maxHeight >= 1440 ? "1440p" : maxHeight >= 1080 ? "1080p" : maxHeight >= 720 ? "720p" : maxHeight >= 576 ? "576p" : maxHeight >= 480 ? "480p" : "360p") : "";
   const languageNames: Record<string, string> = {
     es: "Spanish", spa: "Spanish", "es-es": "Spanish", "es-419": "Spanish",
     español: "Spanish", castellano: "Spanish", latino: "Spanish (Latino)", spanish: "Spanish",
