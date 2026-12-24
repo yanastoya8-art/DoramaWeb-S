@@ -173,6 +173,7 @@ export async function extractDood(
     if (!hasDoodSource(html) && env) {
       try {
         const rendered = await renderPageDiagnostic(embedUrl, env, {
+          referer: "https://doramaexpress.com/",
           wait: "load",
           waitForSelector: "video[src], video source[src], iframe[src]",
           timeoutMs: 18000,
@@ -1340,8 +1341,8 @@ export async function addEmbedStreams(args: {
         const response = await netFetch("direct", embed, {
           headers: {
             "User-Agent": CHROME_UA,
-            "Referer": embed,
-            "Origin": origin,
+            "Referer": /abyss/i.test(embed) ? "https://doramaexpress.com/" : embed,
+            "Origin": /abyss/i.test(embed) ? "https://doramaexpress.com" : origin,
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
           },
           redirect: "follow",
@@ -1359,6 +1360,7 @@ export async function addEmbedStreams(args: {
       if (/abyss/i.test(embed) && !findMediaUrl(html) && env) {
         try {
           const rendered = await renderPageDiagnostic(embed, env, {
+            referer: "https://doramaexpress.com/",
             wait: "load",
             waitForSelector: "video[src], video source[src], iframe[src]",
             timeoutMs: 18000,
