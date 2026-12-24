@@ -123,7 +123,7 @@ export async function streamRoute(
     // and audio remain visible in clients that do not render title consistently.
     result.streams = result.streams.map((st: { name?: string; title?: string }) => {
       const title = String(st.title || "");
-      const metadata = title.match(/\\[((?:2160|1440|1080|720|576|480|360)p(?:\\s*[·|,]\\s*Audio:\\s*[^\\]]+)?|Audio:\\s*[^\\]]+)\\]\\s*$/i)?.[1];
+      const metadata = title.match(/\[((?:2160|1440|1080|720|576|480|360)p(?:\s*[·|,]\s*Audio:\s*[^\]]+)?|Audio:\s*[^\]]+)\]\s*$/i)?.[1];
       if (!metadata) return st;
       const name = String(st.name || "Stream");
       if (name.toLowerCase().includes(metadata.toLowerCase())) return st;
