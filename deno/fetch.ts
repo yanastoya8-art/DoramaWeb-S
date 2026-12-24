@@ -185,45 +185,63 @@ function unpackPacker(source: string): string | null {
 async function resolveStreamwish(embedUrl: string): Promise<string | null> {
   const embed = embedUrl.replace(/\/(?:f|d|v)\/([a-z0-9-]+)/i, "/e/$1");
   const origin = (() => { try { return new URL(embed).origin; } catch { return "https://streamwish.top"; } })();
+  const isLulu = /lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(embed);
   const t0 = performance.now();
   try {
     const r = await fetch(embed, {
-      // Lulu checks the full embed URL as its Referer; using only the
-      // host origin can make its CDN reject the signed HLS master.
       headers: {
         "User-Agent": CHROME_UA,
-        "Referer": /lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(embed)
-          ? embed
-          : `${origin}/`,
+        "Referer": isLulu ? embed : `${origin}/`,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
       },
       redirect: "follow",
-      signal: AbortSignal.timeout(11000),
+      signal: AbortSignal.timeout(15000),
     });
     if (!r.ok) {
       logErr("streamwish", `resolve FAIL GET ${embed} → ${r.status} (${ms(t0)})`);
       return null;
     }
     const html = await r.text();
-    const decoded = html
+    // Player configs commonly mix HTML entities, JS escapes, URL encoding
+    // and protocol-relative CDN URLs. Decode those before inspecting sources.
+    let decoded = html
       .replace(/&amp;/gi, "&")
+      .replace(/&quot;|&#34;|&#x22;/gi, '"')
+      .replace(/&#x2f;|&#47;/gi, "/")
       .replace(/\\u0026/gi, "&")
+      .replace(/\\u003d/gi, "=")
       .replace(/\\u002f/gi, "/")
-      .replace(/\\\//g, "/");
+      .replace(/\\\//g, "/")
+      .replace(/\\x3a/gi, ":")
+      .replace(/\\x2f/gi, "/");
+    try {
+      decoded = decodeURIComponent(decoded.replace(/%(?![0-9a-f]{2})/gi, "%25"));
+    } catch { /* retain the partially decoded HTML */ }
     const unpacked = unpackPacker(decoded) || decoded;
     const packed = unpacked !== decoded;
-    const sources = unpacked.match(/["']?sources["']?\s*[:=]\s*(\[[\s\S]*?\])/i)?.[1] || "";
-    const fromSources = sources.match(/["']?(?:file|src|url)["']?\s*:\s*["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i);
-    const mHls = unpacked.match(/["']hls\d*["']\s*:\s*["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i);
-    const mFile = mHls ? null : unpacked.match(/["']?file["']?\s*:\s*["'](https?:\/\/[^"']+\.m3u8[^"']*)["']/i);
-    const mAny = (fromSources || mHls || mFile) ? null : unpacked.match(/https?:\/\/[^"'\\\s]+\.m3u8[^"'\\\s]*/i);
-    const m = fromSources || mHls || mFile || mAny;
-    if (!m) {
-      logErr("streamwish", `resolve FAIL: sin m3u8 en el html (packed=${packed}) ${trunc(html, 300)}`);
+    const candidates: string[] = [];
+    const add = (value: string | undefined) => {
+      if (!value) return;
+      let candidate = value.trim().replace(/\\\//g, "/").replace(/&amp;/gi, "&");
+      if (candidate.startsWith("//")) candidate = "https:" + candidate;
+      if (!/^https?:\/\//i.test(candidate)) return;
+      try {
+        const parsed = new URL(candidate);
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+          if (/\.m3u8(?:$|[?#])/i.test(parsed.href)) candidates.push(parsed.href);
+        }
+      } catch { /* malformed player field */ }
+    };
+    // Structured sources/file/hls fields first, then any HLS URL in the
+    // unpacked player config (including protocol-relative URLs).
+    for (const match of unpacked.matchAll(/["']?(?:file|src|url|hls\d*)["']?\s*[:=]\s*["']([^"'<>]{8,2048})["']/gi)) add(match[1]);
+    for (const match of unpacked.matchAll(/(?:https?:)?\/\/[^"'\\\s<>]+\.m3u8(?:\?[^"'\\\s<>]*)?/gi)) add(match[0]);
+    const master = [...new Set(candidates)][0];
+    if (!master) {
+      logErr("streamwish", `resolve FAIL: no HLS URL (packed=${packed}, bytes=${html.length}) ${trunc(html, 420)}`);
       return null;
     }
-    const master = m[1] || m[0];
-    const which = mHls ? '"hls2"' : mFile ? "file:" : "genérico";
-    log("streamwish", `resolve ${embed} → master ${trunc(master, 150)} (match ${which}, packed=${packed}, ${ms(t0)})`);
+    log("streamwish", `resolve ${embed} → master ${trunc(master, 150)} (packed=${packed}, candidates=${candidates.length}, ${ms(t0)})`);
     return master;
   } catch (e) {
     logErr("streamwish", `resolve THROW GET ${embed} → ${errText(e)} (${ms(t0)})`);
