@@ -66,23 +66,43 @@ export async function proxyM3u8(request: Request, url: URL): Promise<Response> {
       ...proxyHeaders(referer, desktop),
       Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, application/x-mpegurl, */*;q=0.8",
     };
-    let r = await netFetch("direct", source.toString(), {
-      headers: requestHeaders,
-      redirect: "follow",
-      signal: AbortSignal.timeout(15000),
-    });
-    // Some embed CDNs reject the mobile player UA with HTTP 400 while
-    // accepting a desktop browser request. Retry once with Chrome before
-    // dropping an otherwise valid HLS source.
-    if (!r.ok) {
-      r = await netFetch("direct", source.toString(), {
-        headers: {
-          ...requestHeaders,
-          "User-Agent": CHROME_UA,
-        },
+    const transientStatuses = new Set([408, 425, 429, 500, 502, 503, 504, 520, 522, 524]);
+    let r: Response | null = null;
+    let lastError: unknown = null;
+    const fetchPlaylist = (headers: Record<string, string>, timeoutMs: number) =>
+      netFetch("direct", source.toString(), {
+        headers,
         redirect: "follow",
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
+    try {
+      r = await fetchPlaylist(requestHeaders, 10000);
+    } catch (error) {
+      lastError = error;
+    }
+    // Some embed CDNs reject the mobile player UA with HTTP 400 while
+    // accepting a desktop browser request. Retry with Chrome; also retry a
+    // transient CDN 5xx once more, within the Worker request time budget.
+    const chromeHeaders = { ...requestHeaders, "User-Agent": CHROME_UA };
+    if (!r || !r.ok) {
+      try {
+        r = await fetchPlaylist(chromeHeaders, 10000);
+        lastError = null;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    if ((!r || !r.ok) && (lastError || (r && transientStatuses.has(r.status)))) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 300));
+      try {
+        r = await fetchPlaylist(chromeHeaders, 8000);
+        lastError = null;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    if (!r) {
+      throw lastError instanceof Error ? lastError : new Error("HLS upstream request failed");
     }
     // Some CDNs accept the site's root Referer but reject the nested embed
     // path. Retry 400/403 with the origin root while preserving Chrome UA.
