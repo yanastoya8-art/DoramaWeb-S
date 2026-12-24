@@ -582,6 +582,10 @@ export class OneTouchSource extends SourceBase {
 
       const serverName = src.name || "OneTouch";
       const quality = src.quality ? ` [${src.quality}]` : "";
+      const audioValue = src.audioLanguage || src.audio_language || src.language || src.lang || src.audio;
+      const audio = typeof audioValue === "string" && audioValue.trim()
+        ? ` [Audio: ${audioValue.trim()}]`
+        : "";
       const isHls = src.type === "hls" || /\.m3u8/i.test(url);
       const isDash = src.type === "dash" || /\.mpd/i.test(url);
 
@@ -604,7 +608,7 @@ export class OneTouchSource extends SourceBase {
         add({
           url: playableUrl,
           name: `OneTouch (${serverName})`,
-          title: `▶ OneTouch — ${serverName}${quality}`,
+          title: `▶ OneTouch — ${serverName}${quality}${audio}`,
           behaviorHints: {
             notWebReady: false,
             filename: `${identifier}-${playId}.m3u8`,
