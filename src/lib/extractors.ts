@@ -359,7 +359,7 @@ function normalizeAudioLanguage(value: unknown): string {
 
 /** Read only explicit provider fields. URL paths are not reliable evidence
  * for quality, and generic language fields can describe subtitle tracks. */
-export function streamMediaInfo(url: string, context = ""): { quality: string; audioLanguage: string } {
+export function streamMediaInfo(_url: string, context = ""): { quality: string; audioLanguage: string } {
   const qualityField = context.match(/(?<![A-Za-z])["']?(?:quality|resolution|videoQuality|video_quality|maxHeight|height|video_resolution|videoResolution|res)["']?\s*[:=]\s*["']?([^"',}\]]{1,32})/i)?.[1];
   // Never infer quality from a filename: providers may reuse a rendition
   // label even when the returned file is transcoded or capped downstream.
