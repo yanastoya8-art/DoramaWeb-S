@@ -777,15 +777,23 @@ export async function addEmbedStreams(args: {
       }
       const media = findMediaUrl(html);
       if (media) {
+        // Uqload commonly exposes only a generic master.m3u8 URL; its
+        // quality/audio details live in the playlist, not the embed HTML.
+        const playlistInfo = media.isHls
+          ? await inspectHlsMetadata(media.url, embed)
+          : { quality: "", audioLanguage: "" };
+        const quality = playlistInfo.quality || media.quality || "";
+        const audioLanguage = playlistInfo.audioLanguage || media.audioLanguage || "";
         const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
         const ext = media.isHls ? "m3u8" : "mp4";
         const target = new URL(media.isHls ? "/proxy/m3u8" : "/proxy/mp4", workerBase);
         target.searchParams.set("url", media.url);
         target.searchParams.set("ref", embed);
+        const infoSuffix = infoLabel(quality, audioLanguage);
         add({
           url: target.toString(),
-          name: `${label} ${media.isHls ? "HLS" : "MP4"}`,
-          title: `▶ uqload — ${label}${infoLabel(media.quality, media.audioLanguage)}`,
+          name: `${label} ${media.isHls ? "HLS" : "MP4"}${infoSuffix}`,
+          title: `▶ uqload — ${label}${infoSuffix}`,
           behaviorHints: {
             notWebReady: false,
             filename: `${epSlug}.${ext}`,
