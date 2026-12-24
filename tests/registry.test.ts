@@ -31,6 +31,9 @@ describe("registry y manifest", () => {
       expect(sourceByPrefix(s.prefix)).toBe(s);
     }
     expect(sourceByPrefix("noexiste")).toBeUndefined();
+    // DoramaExpress is a first-class active source, not merely an unregistered scraper.
+    expect(sourceByPrefix("dexpress")?.label).toBe("DoramaExpress");
+    expect(DIRECTORY_SOURCES.some((source) => source.name === "dexpress")).toBe(true);
   });
 
   it("DIRECTORY_SOURCES contiene las fuentes activas con página válida", () => {
