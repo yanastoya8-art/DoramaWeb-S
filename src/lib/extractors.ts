@@ -207,13 +207,12 @@ async function isLuluUploadUnavailable(embedUrl: string, env?: Env): Promise<boo
     const parsed = new URL(embed);
     const fileCode = parsed.pathname.match(/^\/(?:e|d|f|v)\/([a-z0-9-]+)/i)?.[1];
     if (!fileCode) return false;
-    const cacheKey = "lulu-health:v3:" + fileCode;
+    const cacheKey = "lulu-health:v4:" + fileCode;
     const cached = await env.STREAM_CACHE.get(cacheKey);
     if (cached === "dead") {
       console.log("[streams] skipped cached expired Lulu upload " + fileCode);
       return true;
     }
-    if (cached === "ok") return false;
 
     const deadFileMessage = /file\s+is\s+no\s+longer\s+available|no\s+longer\s+available|file\s+(?:has\s+been\s+)?(?:deleted|removed)|file\s+not\s+found/i;
     const playerConfig = /eval\s*\(|sources?\s*[:=]|file\s*[:=]|\.m3u8/i;
@@ -253,8 +252,11 @@ async function isLuluUploadUnavailable(embedUrl: string, env?: Env): Promise<boo
       await env.STREAM_CACHE.put(cacheKey, "dead", { expirationTtl: 6 * 60 * 60 });
       return true;
     }
+    // Do not cache positive results: Lulu can delete/disable an upload while
+    // its episode page still advertises the same embed code. Re-check each
+    // newly requested stream list; only explicit dead results are cached.
     if (status === "ok") {
-      await env.STREAM_CACHE.put(cacheKey, "ok", { expirationTtl: 45 });
+      console.log("[streams] Lulu upload currently available " + fileCode);
     }
   } catch (error) {
     console.log("[streams] Lulu availability preflight skipped: " + String(error).slice(0, 180));
