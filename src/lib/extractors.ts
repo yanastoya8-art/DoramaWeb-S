@@ -689,6 +689,21 @@ export async function addEmbedStreams(args: {
         },
       });
     }
+    const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\\/+$/, "");
+    const workerTarget = new URL("/proxy/streamwish", workerBase);
+    workerTarget.searchParams.set("url", embed);
+    workerTarget.searchParams.set("format", "hls");
+    if (renderedMedia?.isHls) workerTarget.searchParams.set("media", renderedMedia.url);
+    add({
+      url: workerTarget.toString(),
+      name: label + " HLS",
+      title: "▶ morencius — " + label + " [Worker]",
+      behaviorHints: {
+        notWebReady: false,
+        filename: epSlug + ".m3u8",
+        bingeGroup: prefix + "-morencius-worker",
+      },
+    });
     return true;
   }
 
