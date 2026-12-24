@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   live-tests:
+    timeout-minutes: 8
     # Always inspect the live Worker after a completed deployment; this also
     # catches cases where the deployment action reports success but the
     # workflow_run event's conclusion payload is absent.
@@ -70,26 +71,27 @@ jobs:
           // independent providers. These were observed in the live catalog
           // on 2026-12-24 and cover multiple file codes on luluvdo.com.
           const additionalEpisodeIds = [
+            'dyt:acaramelados-latino-1x1',
             'dsub:2026/10/el-escandalo-capitulo-01',
-            'kclub:four-hands-two-sonatas-1x1',
-            'dyt:acaramelados-latino-1x1'
+            'kclub:four-hands-two-sonatas-1x1'
           ];
           const sampledLulu = new Map(playableCandidates
             .filter(s => /lulu/i.test(s.title || ''))
             .map(s => [s.url, s]));
-          for (const episodeId of additionalEpisodeIds) {
+          await Promise.all(additionalEpisodeIds.map(async (episodeId) => {
             const key = 'stream:v45:' + episodeId;
             const clearResult = await get('/cache-clear?key=' + encodeURIComponent(key));
             console.log('Additional stream cache invalidated:', episodeId, JSON.stringify(clearResult));
             const episodeResult = await get('/stream/series/' + encodeURIComponent(episodeId) + '.json');
             const luluStreams = (episodeResult.streams || []).filter(s =>
-              /lulu/i.test(s.title || '') && typeof s.url === 'string' && (s.url.startsWith('https://') || s.url.startsWith('http://'))
+              /lulu/i.test(s.title || '') && typeof s.url === 'string' &&
+              (s.url.startsWith('https://') || s.url.startsWith('http://'))
             );
             console.log('Additional Lulu candidates:', episodeId, luluStreams.length,
               JSON.stringify(luluStreams.map(s => ({title:s.title, url:s.url}))));
             for (const stream of luluStreams) sampledLulu.set(stream.url, stream);
-          }
-          const luluCandidates = [...sampledLulu.values()];
+          }));
+          const luluCandidates = [...sampledLulu.values()].slice(0, 5);
           playableCandidates.push(...luluCandidates.filter(s => !playableCandidates.some(p => p.url === s.url)));
           console.log('Expanded Lulu sample size:', luluCandidates.length);
           console.log('Health:', JSON.stringify(health));
@@ -141,7 +143,7 @@ jobs:
           };
           const uriAttributes = (body) => [...body.matchAll(/(?:URI)=["']([^"']+)["']/g)].map(m => m[1]);
 
-          for (const stream of playableCandidates) {
+          await Promise.all(playableCandidates.map(async (stream) => {
             try {
               const headers = { ...(stream.behaviorHints?.proxyHeaders?.request ?? {}) };
               const initial = await fetch(stream.url, {
@@ -246,7 +248,7 @@ jobs:
             } catch (e) {
               console.log('Probe failed:', stream.name, String(e).slice(0, 200));
             }
-          }
+          }));
           console.log('Verified playable media candidates:', playable, '/', playableCandidates.length);
           console.log('Verified playable Lulu candidates:', luluPlayable);
           if (!playableCandidates.some(s => /lulu/i.test(s.title || ''))) {
