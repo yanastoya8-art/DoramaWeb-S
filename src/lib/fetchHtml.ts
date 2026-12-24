@@ -109,7 +109,7 @@ export async function fetchHtml(
         // do not fan the same request out to public CORS proxies or invoke
         // Browser Rendering a second time. Those retries amplify rate limits
         // and rarely turn a short anti-bot shell into player configuration.
-        throw new Error(`Challenge host did not return matching player HTML: ${host}`);
+        throw new Error(`Challenge host did not return matching player HTML: ${host}${browserRenderFailure ? "; browser rendering: " + browserRenderFailure : ""}`);
       }
     }
 
