@@ -108,7 +108,7 @@ export async function streamRoute(
   const streamM = url.pathname.match(STREAM_RE);
   if (!streamM) return null;
   const id = safeDecode(streamM[2]);
-  const cached = await cacheGet(`stream:v44:${id}`, env.STREAM_CACHE);
+  const cached = await cacheGet(`stream:v45:${id}`, env.STREAM_CACHE);
   if (cached) return json(cached);
   try {
     const { isDecoyUrl } = await import("../lib/extractors");
@@ -118,26 +118,13 @@ export async function streamRoute(
         typeof st.url === "string" && /^https?:\/\//i.test(st.url) &&
         !isDecoyUrl(st.url)
     );
-    // Stremio prominently displays the stream "name"; title is often hidden
-    // behind a secondary row. Promote extracted metadata into name so quality
-    // and audio remain visible in clients that do not render title consistently.
-    result.streams = result.streams.map((st: { name?: string; title?: string }) => {
-      const title = String(st.title || "");
-      const quality = title.match(/\b(2160|1440|1080|720|576|480|360)p\b/i)?.[1];
-      const audio = title.match(/Audio:\s*([^\]\n|]+)/i)?.[1];
-      const metadata = [quality ? quality + "p" : "", audio ? "Audio: " + audio.trim() : ""].filter(Boolean).join(" · ");
-      if (!metadata) return st;
-      const name = String(st.name || "Stream");
-      if (name.toLowerCase().includes(metadata.toLowerCase())) return st;
-      return { ...st, name: name + " · " + metadata };
-    });
     // Only playable streams are exposed. Empty providers and upstream
     // failures are intentionally silent in Stremio's stream list.
     const payload = { streams: result.streams };
     // Caché solo con streams reales: un episodio que falló en todas las
     // fuentes no debe quedar 30 min "vacío" por un fallo transitorio.
     if (result.streams.length > 0)
-      await cacheSet(`stream:v44:${id}`, payload, TTL.stream, env.STREAM_CACHE);
+      await cacheSet(`stream:v45:${id}`, payload, TTL.stream, env.STREAM_CACHE);
     return json(payload);
   } catch (e) {
     return json({ streams: [] });
