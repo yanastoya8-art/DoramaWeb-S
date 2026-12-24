@@ -180,7 +180,7 @@ describe("streamRoute", () => {
     const { env } = envWithKv();
     mockedGetStreams.mockResolvedValueOnce({
       streams: [
-        { url: "https://cdn.example/real.m3u8", name: "Real", title: "▶ Provider" },
+        { url: "https://cdn.example/real.m3u8", name: "Real", title: "▶ Provider [1080p · Audio: Spanish]" },
         { externalUrl: "https://test-videos.co.uk/decoy.mp4", name: "Decoy" },
       ],
       sources: [
