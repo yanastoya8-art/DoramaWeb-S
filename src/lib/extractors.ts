@@ -885,7 +885,7 @@ export async function addEmbedStreams(args: {
   // endpoint still serves the embed shell (not an HLS playlist), so do not
   // expose it as a playable stream until that deployment is independently
   // verified. Keep the original embed as Referer on playlist, key and segments.
-  if (/lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(embed)) {
+  if (/lulustream|luluvdo|luluvido|luluvid|lulu\.st|luplaylu/i.test(embed)) {
     const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
     if (workerBase) {
       const workerUrl = new URL("/proxy/streamwish", workerBase);
