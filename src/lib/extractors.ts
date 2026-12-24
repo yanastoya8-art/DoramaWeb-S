@@ -203,7 +203,7 @@ export async function extractStreamwish(embedUrl: string, env?: Env): Promise<st
     // available. Lulu mirrors often return an anti-bot shell to a plain
     // Worker fetch even though the rendered player contains the HLS config.
     try {
-      const acquired = await fetchHtml(embed, env, { allowShort: true });
+      const acquired = await fetchHtml(embed, env, { allowShort: true, requireMatch: (page) => /cdn-tnmr|premilkyway|acek-cdn|\\.m3u8|jwplayer|player\\s*[:=]|sources?\\s*[:=]/i.test(page) });
       if (acquired && acquired.length > html.length) html = acquired;
       if (/cdn-tnmr|premilkyway|acek-cdn|\.m3u8|sources?\s*[:=]|jwplayer|eval\s*\(/i.test(acquired)) {
         console.log("[streamwish] player HTML acquired through fetchHtml", parsedEmbed.hostname, "bytes=", acquired.length);
@@ -226,11 +226,14 @@ export async function extractStreamwish(embedUrl: string, env?: Env): Promise<st
           continue;
         }
         const body = await response.text();
-        if (body.length > html.length) html = body;
-        if (/cdn-tnmr|premilkyway|\.m3u8|sources?\s*[:=]|jwplayer|eval\s*\(/i.test(body)) {
-          html = body;
+        const isPlayerPage = /cdn-tnmr|premilkyway|acek-cdn|\.m3u8|jwplayer|player\s*[:=]|sources?\s*[:=]/i.test(body);
+        // Never replace a rendered/relayed player page with a larger
+        // anti-bot shell returned by a later plain fetch attempt.
+        if (isPlayerPage) {
+          if (body.length >= html.length) html = body;
           break;
         }
+        if (!html && body.length > html.length) html = body;
       } catch (error) {
         console.error("[streamwish] embed fetch attempt failed", String(error).slice(0, 180));
       }
