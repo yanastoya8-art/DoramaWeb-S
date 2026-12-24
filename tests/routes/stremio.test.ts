@@ -199,7 +199,7 @@ describe("streamRoute", () => {
     ]);
     const kv = env.STREAM_CACHE as unknown as ReturnType<typeof createFakeKV>;
     expect(kv.store.has("stream:v45:dlat:foo-1x1")).toBe(true);
-    expect(kv.ttls.get("stream:v44:dlat:foo-1x1")).toBe(30 * 60);
+    expect(kv.ttls.get("stream:v45:dlat:foo-1x1")).toBe(30 * 60);
   });
 
   it("does not add quality or language labels to stream names", async () => {
@@ -211,6 +211,7 @@ describe("streamRoute", () => {
     const res = await streamRoute(url("/stream/series/onetouch%3Afoo.json"), env);
     const payload = (await res!.json()) as any;
     expect(payload.streams[0].name).toBe("OneTouch");
+    expect(payload.streams[0].title).toBe("▶ OneTouch");
   });
 
   it("sin streams reales devuelve una lista vacía y no cachea", async () => {
