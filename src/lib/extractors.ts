@@ -1061,6 +1061,26 @@ export async function addEmbedStreams(args: {
     if (denoBase) {
       const target = new URL("/byse", denoBase);
       target.searchParams.set("url", embed);
+      // DoramaExpress previously exposed Byse embeds even when the Deno
+      // relay returned its usage/error page. Preflight the actual relay
+      // playlist once; never put an HTML/JSON/error response in Stremio.
+      if (prefix === "dexpress") {
+        try {
+          const probe = await fetch(target.toString(), {
+            headers: { Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8" },
+            redirect: "follow",
+            signal: AbortSignal.timeout(15000),
+          });
+          const playlist = probe.ok ? await probe.text() : "";
+          if (!/^\\s*#EXTM3U(?:\\s|$)/i.test(playlist)) {
+            console.log("[streams] omitted Byse relay without HLS playlist", probe.status, embed);
+            return true;
+          }
+        } catch (error) {
+          console.log("[streams] omitted unreachable Byse relay", String(error).slice(0, 160));
+          return true;
+        }
+      }
       add({
         url: target.toString(),
         name: label + " HLS",
