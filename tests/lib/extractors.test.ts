@@ -45,6 +45,8 @@ describe("extractors puros", () => {
     expect(streamMediaInfo("https://cdn.example/video.mp4", 'subtitleLanguage:"Spanish"')).toEqual({ quality: "", audioLanguage: "" });
     expect(streamMediaInfo("https://cdn.example/video.mp4", 'audioLanguage:"Spanish"')).toEqual({ quality: "", audioLanguage: "Spanish" });
     expect(streamMediaInfo("https://cdn.example/video.mp4", 'height:1080')).toEqual({ quality: "1080p", audioLanguage: "" });
+    // Metadata elsewhere in the page must not be attributed to every URL.
+    expect(findMediaUrls('quality:"1080p";"https://cdn.example/a.mp4";"https://cdn.example/b.mp4"').map(v => v.quality)).toEqual(["", ""]);
   });
 
   it("findMediaUrl encuentra HLS y MP4 y salta señuelos", () => {
