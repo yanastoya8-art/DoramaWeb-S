@@ -7,6 +7,8 @@ export function browserRenderingReady(env: Env): boolean {
   );
 }
 
+let browserRenderRateLimitedUntil = 0;
+
 export async function renderPageDiagnostic(
   url: string,
   env: Env,
@@ -19,6 +21,9 @@ export async function renderPageDiagnostic(
     cookies?: { name: string; value: string; domain: string; path?: string }[];
   } = {}
 ): Promise<{ html: string | null; status: number | null; error: string | null; bodySnippet: string }> {
+  if (Date.now() < browserRenderRateLimitedUntil) {
+    return { html: null, status: 429, error: "Browser Rendering quota cooldown after HTTP 429", bodySnippet: "" };
+  }
   const acct = (env.CF_ACCOUNT_ID || "").trim();
   const token = (env.CF_API_TOKEN || "").trim();
   if (!acct || !token) {
@@ -65,6 +70,7 @@ export async function renderPageDiagnostic(
     );
     const responseBody = await r.text();
     if (!r.ok) {
+      if (r.status === 429) browserRenderRateLimitedUntil = Date.now() + 60 * 60 * 1000;
       return {
         html: null,
         status: r.status,
