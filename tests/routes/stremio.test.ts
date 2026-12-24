@@ -178,7 +178,7 @@ describe("streamRoute", () => {
 
   it("filtra decoys, omite proveedores vacíos y cachea si hay streams reales", async () => {
     const { env } = envWithKv();
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("#EXTM3U\n#EXTINF:4,\nsegment.ts", { status: 200, headers: { "Content-Type": "application/vnd.apple.mpegurl" } })));
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).includes("segment.ts") ? new Response("segment", { status: 206, headers: { "Content-Type": "video/mp2t" } }) : new Response("#EXTM3U\n#EXTINF:4,\nsegment.ts", { status: 200, headers: { "Content-Type": "application/vnd.apple.mpegurl" } })));
     mockedGetStreams.mockResolvedValueOnce({
       streams: [
         { url: "https://cdn.example/real.m3u8", name: "Real", title: "▶ Provider [1080p · Audio: Spanish]" },
@@ -222,6 +222,7 @@ describe("streamRoute", () => {
     const { env } = envWithKv();
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).includes("good.m3u8")) return new Response("#EXTM3U\n#EXTINF:4,\nsegment.ts", { status: 200, headers: { "Content-Type": "application/vnd.apple.mpegurl" } });
+      if (String(input).includes("segment.ts")) return new Response("segment", { status: 206, headers: { "Content-Type": "video/mp2t" } });
       return new Response("<html>player shell</html>", { status: 200, headers: { "Content-Type": "text/html" } });
     }));
     mockedGetStreams.mockResolvedValueOnce({ streams: [{ url: "https://cdn.example/good.m3u8", name: "Good" }, { url: "https://cdn.example/bad.m3u8", name: "Bad" }], sources: [] });
