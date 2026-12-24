@@ -1004,7 +1004,7 @@ export async function addEmbedStreams(args: {
   // this shared embed resolver may only process OK.ru and Pixeldrain links.
   // This guard runs before any provider fetch/render/probe, so disabled
   // providers are never scraped or searched as a side effect of stream lookup.
-  if (prefix === "kisskh" || prefix === "dexpress") {
+  {
     let host = "";
     try { host = new URL(embed).hostname.toLowerCase(); } catch { return true; }
     const allowed =
