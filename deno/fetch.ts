@@ -274,31 +274,70 @@ async function handleStreamwish(embedUrl: string, selfBase: string, suppliedMast
     master = (await resolveStreamwish(embedUrl)) || "";
   }
   if (!master) return jsonError("could not resolve streamwish embed", 502);
+  // Never proxy an arbitrary URL extracted from an embed. Lulu's HLS edge
+  // rotates, but its CDN family is constrained by hlsHostAllowed().
+  try {
+    const media = new URL(master);
+    if (media.protocol !== "https:" || !hlsHostAllowed(media.hostname)) {
+      logErr("streamwish", `resolved media host rejected: ${media.protocol}//${media.hostname}`);
+      return jsonError("resolved media host not allowed", 403);
+    }
+  } catch {
+    return jsonError("invalid resolved media url", 400);
+  }
   const hlsReferer = embedUrl;
+  const embedOrigin = new URL(hlsReferer).origin;
   const t0 = performance.now();
   try {
-    const masterRes = await fetch(master, {
-      headers: {
+    // Preserve Lulu's exact embed Referer first. Some mirrors accept only
+    // the origin-root or no Origin header, so retry those shapes on rejection.
+    const attempts: Record<string, string>[] = [
+      {
         "User-Agent": CHROME_UA,
         "Referer": hlsReferer,
-        "Origin": new URL(hlsReferer).origin,
+        "Origin": embedOrigin,
         "Accept": "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
       },
-      redirect: "follow",
-      signal: AbortSignal.timeout(12000),
-    });
-    if (!masterRes.ok) {
-      logErr("streamwish", "master FAIL -> " + masterRes.status + " (" + ms(t0) + ")");
-      return jsonError("upstream " + masterRes.status, 502);
+      {
+        "User-Agent": CHROME_UA,
+        "Referer": embedOrigin + "/",
+        "Origin": embedOrigin,
+        "Accept": "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
+      },
+      {
+        "User-Agent": CHROME_UA,
+        "Referer": hlsReferer,
+        "Accept": "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
+      },
+    ];
+    let masterRes: Response | null = null;
+    for (let i = 0; i < attempts.length; i++) {
+      const candidate = await fetch(master, {
+        headers: attempts[i],
+        redirect: "follow",
+        signal: AbortSignal.timeout(12000),
+      });
+      if (candidate.ok) {
+        masterRes = candidate;
+        if (i > 0) log("streamwish", `master accepted fallback headers #${i + 1}`);
+        break;
+      }
+      logErr("streamwish", `master attempt #${i + 1} -> ${candidate.status} (${ms(t0)})`);
+      if (candidate.status !== 401 && candidate.status !== 403 && candidate.status !== 429 && candidate.status < 500) {
+        return jsonError("upstream " + candidate.status, 502);
+      }
     }
+    if (!masterRes) return jsonError("upstream rejected Lulu master", 502);
     const body = await masterRes.text();
-    if (!body.trimStart().startsWith("#EXTM3U")) {
+    if (!body.trimStart().replace(/^\\uFEFF/, "").startsWith("#EXTM3U")) {
+      logErr("streamwish", `master response was not HLS: status=${masterRes.status}, type=${masterRes.headers.get("content-type") || "unknown"}, bytes=${body.length}, body=${trunc(body, 180)}`);
       return new Response("StreamWish master was not an HLS playlist", {
         status: 415, headers: { "Access-Control-Allow-Origin": "*" },
       });
     }
-    log("streamwish", "master -> " + masterRes.status + ", " + body.length + "B (" + ms(t0) + ")");
-    return cors(rewriteM3u8(body, masterRes.url || master, selfBase, hlsReferer), {
+    const finalMaster = masterRes.url || master;
+    log("streamwish", `master -> ${masterRes.status}, ${body.length}B, host=${new URL(finalMaster).hostname} (${ms(t0)})`);
+    return cors(rewriteM3u8(body, finalMaster, selfBase, hlsReferer), {
       headers: {
         "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8",
         "Cache-Control": "no-cache",
