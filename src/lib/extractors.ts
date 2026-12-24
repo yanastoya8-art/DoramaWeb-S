@@ -162,7 +162,7 @@ export async function extractDood(
         console.log("[dood] browser player render failed", String(error).slice(0, 180));
       }
     }
-    if (!html || (!/<(?:video|source)\\b/i.test(html) && !/\\/pass_md5\\//i.test(html))) {
+    if (!html || (!/<(?:video|source)\b/i.test(html) && !/\/pass_md5\//i.test(html))) {
       html = await fetchHtml(embedUrl, env);
     }
     // Browser Rendering can execute the Dood player and expose its final
