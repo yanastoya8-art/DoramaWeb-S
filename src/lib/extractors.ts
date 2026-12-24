@@ -169,6 +169,7 @@ export async function extractDood(
     // its signed MP4 in a real browser. Fall back to the shared fetch cascade
     // only when neither direct nor rendered HTML contains player bootstrap.
     const hasDoodSource = (value: string) =>
+      /<(?:video|source)\b/i.test(value) || /\/pass_md5\//i.test(value);
       /<(?:video|source)\\b/i.test(value) || /\\/pass_md5\\//i.test(value);
     if (!hasDoodSource(html) && env) {
       try {
