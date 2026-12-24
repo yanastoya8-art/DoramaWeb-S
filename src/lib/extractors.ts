@@ -640,6 +640,24 @@ export async function addEmbedStreams(args: {
   // DoramaExpress tabs include Filemoon, Earnvid, Abyss and Ok.ru.
   // Resolve the page before exposing a stream. Never manufacture both HLS and
   // MP4 candidates from one embed: only advertise the format actually found.
+  // Morencius signs the CDN playlist during embed resolution. Keep extraction
+  // and playlist/segment playback on the Deno relay's stable egress.
+  if (/morencius/i.test(embed)) {
+    if (denoBase) {
+      add({
+        url: denoBase + "/morencius?url=" + encodeURIComponent(embed),
+        name: label + " HLS",
+        title: "▶ morencius — " + label + " [Deno]",
+        behaviorHints: {
+          notWebReady: false,
+          filename: epSlug + ".m3u8",
+          bingeGroup: prefix + "-morencius-deno",
+        },
+      });
+    }
+    return true;
+  }
+
   const genericHost = ["filemoon", "earnvid", "morencius", "abyss", "odnoklassniki", "ok.ru", "loklok"].some((host) =>
     embed.toLowerCase().includes(host)
   );
