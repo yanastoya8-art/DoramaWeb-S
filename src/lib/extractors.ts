@@ -238,6 +238,47 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
       }
     }
 
+    // Some Lulu aliases reject /dl from Worker egress while the shared
+    // luplaylu.com edge still serves the same file code. Try exactly one
+    // canonical edge fallback (not a mirror fan-out) before the challenged
+    // embed page, and keep the original embed URL for the final HLS Referer.
+    if (!html && /(^|\\.)(?:lulustream\\.com|luluvid\\.com|luluvdo\\.com|luluvido\\.com|lulu\\.st)$/i.test(parsedEmbed.hostname) &&
+        parsedEmbed.hostname.toLowerCase() !== "luplaylu.com") {
+      try {
+        const fallbackEmbed = new URL(embed);
+        fallbackEmbed.hostname = "luplaylu.com";
+        const fallbackOrigin = fallbackEmbed.origin;
+        const form = new URLSearchParams({ op: "embed", file_code: fileCode || "", auto: "1" });
+        const response = await netFetch("direct", fallbackOrigin + "/dl", {
+          method: "POST",
+          headers: {
+            "User-Agent": CHROME_UA,
+            "Accept-Language": "es-MX,es;q=0.9,en-US;q=0.8,en;q=0.7",
+            Referer: fallbackEmbed.toString(),
+            Origin: fallbackOrigin,
+            Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: form.toString(),
+          redirect: "follow",
+          signal: AbortSignal.timeout(10000),
+        });
+        if (response.ok) {
+          const body = await response.text();
+          if (/eval\\s*\\(|sources?\\s*[:=]|file\\s*[:=]|\\.m3u8/i.test(body)) {
+            html = body;
+            diagnostic("Lulu canonical edge /dl resolved " + parsedEmbed.hostname + " via luplaylu.com (" + body.length + " bytes)");
+          } else {
+            diagnostic("Lulu canonical edge /dl HTTP " + response.status + " without player config (" + body.length + " bytes)");
+          }
+        } else {
+          diagnostic("Lulu canonical edge /dl HTTP " + response.status + " via luplaylu.com");
+        }
+      } catch (error) {
+        diagnostic("Lulu canonical edge /dl failed: " + String(error).slice(0, 220));
+      }
+    }
+
     // Fall back to the embed document only when the independent /dl endpoint
     // did not return player configuration.
     if (!html) {
