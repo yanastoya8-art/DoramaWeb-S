@@ -1,7 +1,7 @@
 import { Env } from "./types";
 
 export const CHALLENGE_HOSTS_RE =
-  /(?:^|\.)(?:dsvplay\.com|do7go\.com|playmogo\.com)$/i;
+  /(?:^|\.)(?:dsvplay\.com|do7go\.com|playmogo\.com|lulustream\.[a-z.]+|luluvdo\.[a-z.]+|luluvido\.[a-z.]+|luluvid\.[a-z.]+|lulu\.st)$/i;
 
 /** Hosts/mirrors de StreamWish admitidos por el relay Deno (/streamwish).
  * Incluye la familia "filelions" (lulu) — embeds que hace hop entre dominios
