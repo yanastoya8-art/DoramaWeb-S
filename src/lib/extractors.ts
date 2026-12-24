@@ -1072,7 +1072,7 @@ export async function addEmbedStreams(args: {
             signal: AbortSignal.timeout(15000),
           });
           const playlist = probe.ok ? await probe.text() : "";
-          if (!/^\\s*#EXTM3U(?:\\s|$)/i.test(playlist)) {
+          if (!/^\s*#EXTM3U(?:\s|$)/i.test(playlist)) {
             console.log("[streams] omitted Byse relay without HLS playlist", probe.status, embed);
             return true;
           }
