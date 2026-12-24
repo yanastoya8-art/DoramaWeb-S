@@ -37,6 +37,29 @@ describe("extractors puros", () => {
     }
   });
 
+  it("uses the rendered signed Dood video URL when Browser Rendering exposes it", async () => {
+    const signed = "https://fff287l.cloudatacdn.com/path/video~?token=abc123&expiry=1798142928858";
+    const html = `<html><video class="vjs-tech" src="${signed}"></video>` + "x".repeat(600) + "</html>";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(html, { status: 200 })));
+    try {
+      const streams: any[] = [];
+      const handled = await addEmbedStreams({
+        embed: "https://playmogo.com/e/dood123",
+        epSlug: "purple-dahlia-1x3",
+        label: "DoramaExpress",
+        prefix: "dexpress",
+        denoBase: "https://relay.example",
+        add: (stream) => streams.push(stream),
+      });
+      expect(handled).toBe(true);
+      expect(streams).toHaveLength(1);
+      expect(streams[0].url).toContain(encodeURIComponent(signed));
+      expect(streams[0].url).toContain("/proxy/mp4?");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("uses the successful Dood pass_md5 response body without refetching it", async () => {
     const calls: string[] = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
