@@ -269,7 +269,7 @@ export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnosti
             html = body;
             diagnostic("Lulu canonical edge /dl resolved " + parsedEmbed.hostname + " via luplaylu.com (" + body.length + " bytes)");
           } else {
-            diagnostic("Lulu canonical edge /dl HTTP " + response.status + " without player config (" + body.length + " bytes)");
+            diagnostic("Lulu canonical edge /dl HTTP " + response.status + " without player config (" + body.length + " bytes): " + body.slice(0, 220).replace(/\s+/g, " "));
           }
         } else {
           diagnostic("Lulu canonical edge /dl HTTP " + response.status + " via luplaylu.com");
