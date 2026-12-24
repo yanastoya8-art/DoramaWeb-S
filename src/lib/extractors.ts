@@ -362,18 +362,26 @@ export function parseHlsMetadata(playlist: string): { quality: string; audioLang
   const maxHeight = heights.length ? Math.max(...heights) : 0;
   const quality = maxHeight ? (maxHeight >= 2160 ? "2160p" : maxHeight >= 1440 ? "1440p" : maxHeight >= 1080 ? "1080p" : maxHeight >= 720 ? "720p" : maxHeight >= 576 ? "576p" : maxHeight >= 480 ? "480p" : "360p") : "";
   const languageNames: Record<string, string> = {
-    es: "Spanish", spa: "Spanish", "es-es": "Spanish", en: "English", eng: "English",
-    ja: "Japanese", jpn: "Japanese", ko: "Korean", kor: "Korean", zh: "Chinese",
-    zho: "Chinese", pt: "Portuguese", por: "Portuguese", fr: "French", fra: "French",
-    de: "German", deu: "German", it: "Italian", ita: "Italian", ru: "Russian", rus: "Russian"
+    es: "Spanish", spa: "Spanish", "es-es": "Spanish", "es-419": "Spanish",
+    español: "Spanish", castellano: "Spanish", latino: "Spanish (Latino)", spanish: "Spanish",
+    en: "English", eng: "English", english: "English",
+    ja: "Japanese", jpn: "Japanese", japanese: "Japanese",
+    ko: "Korean", kor: "Korean", korean: "Korean",
+    zh: "Chinese", zho: "Chinese", chinese: "Chinese",
+    pt: "Portuguese", por: "Portuguese", portuguese: "Portuguese",
+    fr: "French", fra: "French", french: "French",
+    de: "German", deu: "German", german: "German",
+    it: "Italian", ita: "Italian", italian: "Italian",
+    ru: "Russian", rus: "Russian", russian: "Russian"
   };
   const languages = new Set<string>();
   for (const match of playlist.matchAll(/#EXT-X-MEDIA:([^\r\n]*)/gi)) {
     const attrs = match[1];
     if (!/(?:^|,)TYPE=AUDIO(?:,|$)/i.test(attrs)) continue;
-    const code = attrs.match(/(?:^|,)LANGUAGE="([^"]+)"/i)?.[1]?.toLowerCase();
-    const name = attrs.match(/(?:^|,)NAME="([^"]+)"/i)?.[1]?.trim();
-    const language = (code && languageNames[code]) || (name && Object.values(languageNames).includes(name) ? name : "");
+    const code = attrs.match(/(?:^|,)LANGUAGE="?([^",]+)"?/i)?.[1]?.trim().toLowerCase().replace(/_/g, "-");
+    const name = attrs.match(/(?:^|,)NAME="([^"]+)"/i)?.[1]?.trim().toLowerCase();
+    const language = (code && (languageNames[code] || languageNames[code.split("-")[0]]))
+      || (name && languageNames[name]) || "";
     if (language) languages.add(language);
   }
   return { quality, audioLanguage: [...languages].join(" / ") };
@@ -382,27 +390,41 @@ export function parseHlsMetadata(playlist: string): { quality: string; audioLang
 /** Fetch metadata from the actual HLS URL with the same site Referer used
  * for playback. Failure is non-fatal: omit unknown labels rather than guess. */
 export async function inspectHlsMetadata(url: string, referer: string): Promise<{ quality: string; audioLanguage: string }> {
-  try {
-    const origin = new URL(referer).origin;
-    const response = await netFetch("hls-metadata", url, {
-      headers: {
-        "User-Agent": CHROME_UA,
-        Referer: referer,
-        Origin: origin,
-        Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
-      },
-      redirect: "follow",
-      signal: AbortSignal.timeout(4500),
-    });
-    if (!response.ok) return { quality: "", audioLanguage: "" };
-    const type = response.headers.get("content-type") || "";
-    if (/text\/html/i.test(type)) return { quality: "", audioLanguage: "" };
-    const text = await response.text();
-    if (!text.trimStart().startsWith("#EXTM3U")) return { quality: "", audioLanguage: "" };
-    return parseHlsMetadata(text);
-  } catch {
-    return { quality: "", audioLanguage: "" };
+  let origin = "";
+  try { origin = new URL(referer).origin; } catch { return { quality: "", audioLanguage: "" }; }
+  // CDNs such as OK.ru accept the player request with a root Referer even
+  // when the nested embed Referer is rejected. Try both request shapes before
+  // silently dropping metadata; playback itself remains independent.
+  const attempts: Record<string, string>[] = [
+    {
+      "User-Agent": CHROME_UA,
+      Referer: referer,
+      Origin: origin,
+      Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
+    },
+    {
+      "User-Agent": CHROME_UA,
+      Referer: origin + "/",
+      Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, */*;q=0.8",
+    },
+  ];
+  for (let i = 0; i < attempts.length; i++) {
+    try {
+      const response = await netFetch("hls-metadata-" + (i + 1), url, {
+        headers: attempts[i],
+        redirect: "follow",
+        signal: AbortSignal.timeout(3500),
+      });
+      if (!response.ok) continue;
+      const type = response.headers.get("content-type") || "";
+      if (/text\/html/i.test(type)) continue;
+      const body = await response.text();
+      if (!body.trimStart().startsWith("#EXTM3U")) continue;
+      const metadata = parseHlsMetadata(body);
+      if (metadata.quality || metadata.audioLanguage) return metadata;
+    } catch { /* try the alternate CDN Referer */ }
   }
+  return { quality: "", audioLanguage: "" };
 }
 
 
