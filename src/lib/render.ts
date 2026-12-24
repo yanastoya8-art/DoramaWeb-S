@@ -114,10 +114,38 @@ async function renderWithBrowserBindingLocked(
       try { await page.waitForSelector(opts.waitForSelector, { timeout: 5000 }); }
       catch { /* player may expose its source without this selector */ }
     }
-    await new Promise((resolve) => setTimeout(resolve, 2500));
+    // Lulu's anti-bot interstitial and JWPlayer bootstrap can settle after
+    // DOMContentLoaded. Give the real browser a short bounded window to
+    // execute the player and capture its signed HLS master request.
+    await page.evaluate(() => {
+      const w = window as any;
+      try {
+        const player = typeof w.jwplayer === "function" ? w.jwplayer() : null;
+        if (player && typeof player.play === "function") player.play();
+      } catch { /* player API may not be initialized yet */ }
+      for (const video of Array.from(document.querySelectorAll("video"))) {
+        try {
+          video.muted = true;
+          const play = video.play();
+          if (play && typeof play.catch === "function") play.catch(() => {});
+        } catch { /* autoplay can be blocked */ }
+      }
+    });
+    const deadline = Date.now() + 7000;
+    while (Date.now() < deadline && captured.size === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+    const frameHtml: string[] = [];
+    for (const frame of page.frames()) {
+      try {
+        if (frame !== page.mainFrame()) {
+          frameHtml.push("\\n<!-- iframe " + frame.url() + " -->\\n" + await frame.content());
+        }
+      } catch { /* cross-origin or detached frame */ }
+    }
     const html = await page.content();
-    const capturedText = [...captured].join("\n");
-    const result = capturedText ? html + "\n" + capturedText : html;
+    const capturedText = [...captured].join("\\n");
+    const result = [html, ...frameHtml, capturedText].filter(Boolean).join("\\n");
     return result.length > 200
       ? { html: result, error: null }
       : { html: null, error: "Browser binding returned empty HTML" };
