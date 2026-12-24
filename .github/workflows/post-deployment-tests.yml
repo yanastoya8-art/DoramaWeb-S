@@ -23,6 +23,7 @@ jobs:
         env:
           BASE_URL: https://stremio-doramas.yana-stoya8.workers.dev
         run: |
+          exec > >(tee /tmp/postdeploy-playback.log) 2>&1
           node --input-type=module <<'NODE'
           const base = process.env.BASE_URL;
           const get = async (path) => {
@@ -178,3 +179,10 @@ jobs:
           if (!root.ok || !html.includes('/manifest.json') || !html.includes('Copy URL')) throw new Error('Web install page check failed');
           console.log('Post-deployment tests passed.');
           NODE
+      - name: Upload detailed playback diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postdeploy-playback-diagnostics
+          path: /tmp/postdeploy-playback.log
+          if-no-files-found: warn
