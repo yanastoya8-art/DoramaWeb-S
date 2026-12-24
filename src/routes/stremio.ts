@@ -122,7 +122,7 @@ export async function streamRoute(
     result.streams = result.streams.filter(
       (st: { url?: string }) =>
         typeof st.url === "string" &&
-        /^https?:\\/\\//i.test(st.url) &&
+        /^https?:\/\//i.test(st.url) &&
         !isDecoyUrl(st.url)
     );
     // Strip provider-supplied quality/audio-language decorations from
