@@ -335,7 +335,7 @@ export async function proxyMp4(request: Request, url: URL): Promise<Response> {
 /** Resolve supported embed pages, preferring HLS and falling back to direct
  * MP4 passthrough when the extractor identifies a progressive MP4 URL. */
 export async function proxyStreamwish(request: Request, url: URL, env?: Env): Promise<Response> {
-  const embed = (url.searchParams.get("url") || "").replace(/^https?:\\/\\/(?:www\\.)?(?:luluvdo|luluvido)\\.com(?=\\/)/i, "https://luluvid.com");
+  const embed = (url.searchParams.get("url") || "").replace(/^https?:\/\/(?:www\.)?(?:luluvdo|luluvido)\.com(?=\/)/i, "https://luluvid.com");
   let parsed: URL;
   try {
     parsed = new URL(embed);
