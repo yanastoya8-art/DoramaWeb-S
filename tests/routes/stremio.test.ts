@@ -214,7 +214,21 @@ describe("streamRoute", () => {
     expect(payload.streams[0].title).toBe("▶ OneTouch");
   });
 
-  it("omits external pages and unsupported non-media URLs", async () => {\n    const { env } = envWithKv();\n    mockedGetStreams.mockResolvedValueOnce({\n      streams: [\n        { url: "https://cdn.example/real.m3u8", name: "Real" },\n        { url: "https://player.example/embed.html", name: "Embed page" },\n        { externalUrl: "https://test-videos.co.uk/decoy.mp4", name: "External" },\n      ],\n      sources: [],\n    });\n    const res = await streamRoute(url("/stream/series/dlat%3Aprobe.json"), env);\n    expect((await res!.json()).streams.map((stream: any) => stream.name)).toEqual(["Real"]);\n  });\n  it("sin streams reales devuelve una lista vacía y no cachea", async () => {
+  it("omits external pages and unsupported non-media URLs", async () => {
+    const { env } = envWithKv();
+    mockedGetStreams.mockResolvedValueOnce({
+      streams: [
+        { url: "https://cdn.example/real.m3u8", name: "Real" },
+        { url: "https://player.example/embed.html", name: "Embed page" },
+        { externalUrl: "https://test-videos.co.uk/decoy.mp4", name: "External" },
+      ],
+      sources: [],
+    });
+    const res = await streamRoute(url("/stream/series/dlat%3Aprobe.json"), env);
+    expect((await res!.json()).streams.map((stream: any) => stream.name)).toEqual(["Real"]);
+  });
+
+  it("sin streams reales devuelve una lista vacía y no cachea", async () => {
     const { env } = envWithKv();
     mockedGetStreams.mockResolvedValueOnce({
       streams: [],
