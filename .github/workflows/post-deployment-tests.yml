@@ -146,7 +146,7 @@ jobs:
                 ok = bytes.length >= 12 && String.fromCharCode(...bytes.slice(4, 8)) === 'ftyp';
                 detail = 'prefixBytes=' + bytes.length + ' mp4-signature=' + ok;
               } else {
-                detail = (await initial.text()).slice(0, 100).replace(/\s+/g, ' ');
+                detail = (await initial.text()).slice(0, 1000).replace(/\s+/g, ' ');
               }
               console.log('Probe:', stream.name, new URL(stream.url).hostname, 'HTTP', initial.status, type,
                 ok ? 'MEDIA_SEGMENT_OK' : 'NOT_PLAYABLE', detail);
