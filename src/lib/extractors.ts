@@ -176,6 +176,7 @@ export async function extractDood(
           referer: "https://doramaexpress.com/",
           wait: "load",
           waitForSelector: "video[src], video source[src], iframe[src]",
+          clickText: ["Play", "Reproducir"],
           timeoutMs: 18000,
         });
         if (rendered.html) html = rendered.html;
