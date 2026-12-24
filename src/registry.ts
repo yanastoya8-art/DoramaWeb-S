@@ -60,7 +60,7 @@ const REGISTRY: RegistryEntry[] = [
   { source: doramaYtSource, page: 24, directoryOrder: 3, enabled: true },
   { source: doramaSubSource, page: 24, directoryOrder: 4, enabled: true },
   { source: kisskhSource, page: 24, directoryOrder: 8, enabled: true },
-  { source: oneTouchSource, page: 30, directoryOrder: 9, enabled: true },
+  { source: oneTouchSource, page: 30, directoryOrder: 9, enabled: false },
   { source: kissAsiaSource, page: 24, directoryOrder: 10, enabled: false },
   { source: kisskhOrgSource, page: 24, directoryOrder: 11, enabled: true },
   { source: kisskhClubSource, page: 24, directoryOrder: 12, enabled: true },
