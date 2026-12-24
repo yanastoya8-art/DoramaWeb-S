@@ -11,22 +11,13 @@ export const CHALLENGE_HOSTS_RE =
 export const STREAMWISH_HOSTS_RE =
   /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|luluvid|lulu\.st|luplaylu/i;
 
-/** LuluStream's legacy aliases now redirect to its current luplaylu.com host.
- * Normalize by parsed hostname (not string-prefix matching) so every route,
- * including already-percent-decoded Stremio query values, uses the same host. */
+/** Preserve the provider's original Lulu hostname. The legacy domains may
+ * have distinct DNS/edge routing even when they redirect to luplaylu.com;
+ * forcing every embed through one canonical host caused Deno fetch failures.
+ * Normalize only the path shape, never the upstream hostname. */
 export function normalizeLuluEmbedUrl(rawUrl: string): string {
   try {
     const parsed = new URL(rawUrl);
-    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
-    if (new Set([
-      "luluvdo.com",
-      "luluvido.com",
-      "luluvid.com",
-      "lulustream.com",
-      "lulu.st",
-    ]).has(host)) {
-      parsed.hostname = "luplaylu.com";
-    }
     return parsed.toString();
   } catch {
     return rawUrl;
