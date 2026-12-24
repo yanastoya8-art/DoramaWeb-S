@@ -225,7 +225,8 @@ describe("streamRoute", () => {
       sources: [],
     });
     const res = await streamRoute(url("/stream/series/dlat%3Aprobe.json"), env);
-    expect((await res!.json()).streams.map((stream: any) => stream.name)).toEqual(["Real"]);
+    const payload = (await res!.json()) as any;
+    expect(payload.streams.map((stream: any) => stream.name)).toEqual(["Real"]);
   });
 
   it("sin streams reales devuelve una lista vacía y no cachea", async () => {
