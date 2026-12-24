@@ -2,6 +2,7 @@ import { Env } from "../lib/types";
 import { json, MOBILE_UA, netFetch } from "../lib/http";
 import { isCfChallenge, renderPageDiagnostic } from "../lib/render";
 import { findMediaUrl } from "../lib/extractors";
+import { extractDoramaExpressEmbeds } from "../sources/doramaexpress";
 
 // ---------------------------------------------------------------------------
 // Capas de red que usan los extractores: aquí se prueban ambos caminos de
@@ -24,10 +25,12 @@ export async function debugRender(
       | "networkidle2"
       | null) || undefined;
   const selector = url.searchParams.get("selector") || undefined;
+  const clickText = (url.searchParams.get("clickText") || "").split(",").map((value) => value.trim()).filter(Boolean);
   const rendered = await renderPageDiagnostic(testUrl, env, {
     referer: url.searchParams.get("ref") || "https://doramasflix.in/",
     wait,
     waitForSelector: selector,
+    clickText: clickText.length ? clickText : undefined,
     timeoutMs: selector ? 28000 : undefined,
   });
   const html = rendered.html;
@@ -44,6 +47,7 @@ export async function debugRender(
     htmlLen: html.length,
     isChallenge: isCfChallenge(html),
     media: findMediaUrl(html),
+    providerEmbeds: extractDoramaExpressEmbeds(html),
     snippet: html.slice(0, 600),
     ms: Date.now() - t0,
   });
