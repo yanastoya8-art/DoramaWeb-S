@@ -65,6 +65,32 @@ jobs:
           );
           if (!secondLulu) throw new Error('Second live luluvido.com candidate was not returned by the source');
           playableCandidates.push(secondLulu);
+          // Expand the regression matrix to real Lulu uploads from three
+          // independent providers. These were observed in the live catalog
+          // on 2026-12-24 and cover multiple file codes on luluvdo.com.
+          const additionalEpisodeIds = [
+            'dsub:2026/10/el-escandalo-capitulo-01',
+            'kclub:four-hands-two-sonatas-1x1',
+            'dyt:acaramelados-latino-1x1'
+          ];
+          const sampledLulu = new Map(playableCandidates
+            .filter(s => /lulu/i.test(s.title || ''))
+            .map(s => [s.url, s]));
+          for (const episodeId of additionalEpisodeIds) {
+            const key = 'stream:v45:' + episodeId;
+            const clearResult = await get('/cache-clear?key=' + encodeURIComponent(key));
+            console.log('Additional stream cache invalidated:', episodeId, JSON.stringify(clearResult));
+            const episodeResult = await get('/stream/series/' + encodeURIComponent(episodeId) + '.json');
+            const luluStreams = (episodeResult.streams || []).filter(s =>
+              /lulu/i.test(s.title || '') && typeof s.url === 'string' && /^https?:\\/\\//i.test(s.url)
+            );
+            console.log('Additional Lulu candidates:', episodeId, luluStreams.length,
+              JSON.stringify(luluStreams.map(s => ({title:s.title, url:s.url}))));
+            for (const stream of luluStreams) sampledLulu.set(stream.url, stream);
+          }
+          const luluCandidates = [...sampledLulu.values()];
+          playableCandidates.push(...luluCandidates.filter(s => !playableCandidates.some(p => p.url === s.url)));
+          console.log('Expanded Lulu sample size:', luluCandidates.length);
           console.log('Health:', JSON.stringify(health));
           console.log('My Demon metadata:', episode.id, '| episodes:', detail.meta.videos.length);
           console.log('Live Lulu probe episode:', probeEpisodeId, '| streams:', result.streams.length, '| direct candidates:', playableCandidates.length);
@@ -225,7 +251,10 @@ jobs:
           if (!playableCandidates.some(s => /lulu/i.test(s.title || ''))) {
             throw new Error('Live Yandispoiler episode did not return any Lulu candidates');
           }
-          if (luluPlayable < 1) throw new Error('No current Lulu candidate passed playlist and media-segment verification');
+          if (luluPlayable < Math.ceil(luluCandidates.length * 0.8)) {
+            throw new Error('Only ' + luluPlayable + '/' + luluCandidates.length +
+              ' sampled Lulu uploads passed full media-segment verification (80% required).');
+          }
           // A single working provider must not make a mostly broken release green.
           const minimumPlayable = playableCandidates.length >= 4
             ? Math.ceil(playableCandidates.length * 0.5)
