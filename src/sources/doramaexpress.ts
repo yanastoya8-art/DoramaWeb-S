@@ -2,6 +2,7 @@ import { Env } from "../lib/types";
 import { cleanTitle, decodeEntities } from "../lib/html";
 import { dooplayEpisodeList } from "./dooplay/parser";
 import { SourceBase, SourceCard, SourceEpisode } from "./base";
+import { renderPageDiagnostic } from "../lib/render";
 
 const DORAMAEXPRESS_BASE = "https://doramaexpress.com";
 
@@ -124,10 +125,30 @@ class DoramaExpressSource extends SourceBase {
 
   protected async extractEmbeds(
     html: string,
-    _slug: string,
-    _env?: Env
+    slug: string,
+    env?: Env
   ): Promise<string[]> {
-    return extractDoramaExpressEmbeds(html);
+    const found = new Set(extractDoramaExpressEmbeds(html));
+    const missingVisibleTabs = [
+      { label: /abyss/i, host: /abyss/i },
+      { label: /doodstream|dood\s*stream/i, host: /dood|do7go|playmogo/i },
+    ].some(({ label, host }) => label.test(html) && ![...found].some((url) => host.test(url)));
+    // DoramaExpress fills some server URLs after its player-tab JavaScript
+    // runs. The static HTML has the labels but no data-url; render only those
+    // pages so we don't spend browser-rendering quota on ordinary episodes.
+    if (missingVisibleTabs && env) {
+      try {
+        const rendered = await renderPageDiagnostic(this.buildPageUrl(slug), env, {
+          wait: "load",
+          waitForSelector: "button.ypp-card, [data-url], iframe[src]",
+          timeoutMs: 18000,
+        });
+        if (rendered.html) {
+          for (const embed of extractDoramaExpressEmbeds(rendered.html)) found.add(embed);
+        }
+      } catch { /* retain static embeds; unresolved tabs are omitted */ }
+    }
+    return [...found];
   }
 
 
