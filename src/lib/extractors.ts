@@ -640,12 +640,33 @@ export async function addEmbedStreams(args: {
   // DoramaExpress tabs include Filemoon, Earnvid, Abyss and Ok.ru.
   // Resolve the page before exposing a stream. Never manufacture both HLS and
   // MP4 candidates from one embed: only advertise the format actually found.
-  const genericHost = ["filemoon", "earnvid", "morencius", "abyss", "odnoklassniki", "ok.ru"].some((host) =>
+  const genericHost = ["filemoon", "earnvid", "morencius", "abyss", "odnoklassniki", "ok.ru", "loklok"].some((host) =>
     embed.toLowerCase().includes(host)
   );
   if (genericHost) {
     try {
-      const html = await fetchHtml(embed, env);
+      // Some player hosts reject the add-on's generic Google Referer. Fetch
+      // first with the actual embed URL and browser UA, then use the shared
+      // proxy/render cascade as a fallback.
+      let html = "";
+      try {
+        const origin = new URL(embed).origin;
+        const response = await netFetch("direct", embed, {
+          headers: {
+            "User-Agent": CHROME_UA,
+            "Referer": embed,
+            "Origin": origin,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          },
+          redirect: "follow",
+          signal: AbortSignal.timeout(10000),
+        });
+        if (response.ok) html = await response.text();
+      } catch { /* use shared fetch strategies below */ }
+      if (!html || !findMediaUrl(html)) {
+        try { html = await fetchHtml(embed, env, { allowShort: true }); }
+        catch { /* keep direct response for final parse */ }
+      }
       const media = findMediaUrl(html);
       if (media) {
     const workerBase = (env?.WORKER_BASE_URL || "https://stremio-doramas.yana-stoya8.workers.dev").trim().replace(/\/+$/, "");
