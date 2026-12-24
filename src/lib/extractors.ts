@@ -1,5 +1,6 @@
 import { CHROME_UA, MOBILE_UA, netFetch } from "./http";
 import { fetchHtml } from "./fetchHtml";
+import { renderPageDiagnostic } from "./render";
 import { hostFromEmbed, BYSE_SHAPE_RE, DOOD_HOSTS_RE, STREAMWISH_HOSTS_RE, normalizeLuluEmbedUrl } from "./hosts";
 import { Env } from "./types";
 import {
@@ -144,7 +145,26 @@ export async function extractDood(
     })();
     // Sin env la página /e/ suele caer en challenge CF (403); fetchHtml se
     // encarga: directo → proxy Deno → Browser Rendering (si está seteado).
-    const html = await fetchHtml(embedUrl, env);
+    let html = "";
+    // Dood injects its signed MP4 only after the video player initializes.
+    // Wait specifically for the video source instead of accepting the initial
+    // DOMContentLoaded shell, which can still contain no playable URL.
+    if (env) {
+      try {
+        const rendered = await renderPageDiagnostic(embedUrl, env, {
+          wait: "load",
+          waitForSelector: "video.vjs-tech[src]",
+          timeoutMs: 18000,
+        });
+        html = rendered.html || "";
+        if (html) console.log("[dood] browser player HTML acquired", html.length, "bytes");
+      } catch (error) {
+        console.log("[dood] browser player render failed", String(error).slice(0, 180));
+      }
+    }
+    if (!html || (!/<(?:video|source)\\b/i.test(html) && !/\\/pass_md5\\//i.test(html))) {
+      html = await fetchHtml(embedUrl, env);
+    }
     // Browser Rendering can execute the Dood player and expose its final
     // signed MP4 directly on the video element, without leaving /pass_md5
     // in the rendered DOM. Prefer that live URL when present.
