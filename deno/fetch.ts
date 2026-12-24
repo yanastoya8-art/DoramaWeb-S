@@ -192,7 +192,7 @@ async function resolveStreamwish(embedUrl: string): Promise<string | null> {
       // host origin can make its CDN reject the signed HLS master.
       headers: {
         "User-Agent": CHROME_UA,
-        "Referer": /lulustream|luluvdo|luluvido|luluvid|lulu\\.st/i.test(embed)
+        "Referer": /lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(embed)
           ? embed
           : `${origin}/`,
       },
