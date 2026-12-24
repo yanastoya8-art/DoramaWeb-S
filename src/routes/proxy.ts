@@ -2,7 +2,6 @@ import { extractStreamwish, findMediaUrl } from "../lib/extractors";
 import { fetchHtml } from "../lib/fetchHtml";
 import type { Env } from "../lib/types";
 import { CHROME_UA, MOBILE_UA, netFetch } from "../lib/http";
-import { renderPage } from "../lib/render";
 
 const EMBED_HOST_RE =
   /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|filemoon|earnvid|morencius|bysevepoin|abyss|odnoklassniki|ok\.ru|uqload|lulustream|luluvdo|luluvido|luluvid|lulu\.st|dood|do7go|playmogo|ds2play|dsvplay|mp4upload|hexload|savefiles|streamhls|pixeldrain|kisskh\.org|onetouchtv\.xyz|pandrama\.(?:vip|tv)|loklok/i;
@@ -327,18 +326,11 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
   // the wrong asset as the episode and causes Stremio decoder failures.
   if (!media) {
     try {
-      const html = await fetchHtml(embed, env, { allowShort: true });
-      media = findMediaUrl(html);
-    } catch { /* try the host-specific resolver below */ }
-  }
-  if (!media && env) {
-    try {
-      const rendered = await renderPage(embed, env, {
-        referer: embed,
-        wait: "networkidle2",
-        timeoutMs: 15000,
+      const html = await fetchHtml(embed, env, {
+        allowShort: true,
+        requireMatch: (page) => !!findMediaUrl(page),
       });
-      media = findMediaUrl(rendered || "");
+      media = findMediaUrl(html);
     } catch { /* try the host-specific resolver below */ }
   }
   if (!media && streamwishHost) {
