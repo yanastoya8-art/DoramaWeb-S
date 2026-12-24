@@ -238,8 +238,10 @@ async function handleStreamwish(embedUrl: string, selfBase: string): Promise<Res
   // exige Referer = la propia URL del embed (https://luluvdo.com/e/<code>)
   // con UA Chrome para sus variantes/segmentos (verificado: origin/ o
   // streamwish.top → 403); los espejos de StreamWish siguen con streamwish.top.
-  const isLulu = /lulustream|luluvdo|luluvid|lulu\.st/i.test(embedUrl);
-  const hlsReferer = isLulu ? embedUrl : STREAMWISH_REFERER;
+  // Preserve the exact player embed URL for every StreamWish mirror.
+  // Mirrors and FileLions/Lulu validate the embed host/path, not a shared
+  // canonical streamwish.top Referer.
+  const hlsReferer = embedUrl;
   const t0 = performance.now();
   try {
     let masterRes = await fetch(master, {
