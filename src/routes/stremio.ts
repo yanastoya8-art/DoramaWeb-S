@@ -100,7 +100,7 @@ export async function metaRoute(
 /** Probe the actual relay before advertising a stream. HLS must return an #EXTM3U
  * playlist and MP4 must return a media response, not an HTML player shell.
  * The bounded Range request avoids downloading video bytes during validation. */
-async function isPlayableStream(stream: any): Promise<boolean> {
+export async function isPlayableStream(stream: any): Promise<boolean> {
   const target = typeof stream?.url === "string" ? stream.url : "";
   const filename = String(stream?.behaviorHints?.filename || "");
   if (!/^https:\/\//i.test(target)) return false;
