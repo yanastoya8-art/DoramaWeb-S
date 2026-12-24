@@ -361,7 +361,11 @@ function normalizeAudioLanguage(value: unknown): string {
  * for quality, and generic language fields can describe subtitle tracks. */
 export function streamMediaInfo(url: string, context = ""): { quality: string; audioLanguage: string } {
   const qualityField = context.match(/(?<![A-Za-z])["']?(?:quality|resolution|videoQuality|video_quality|maxHeight|height|video_resolution|videoResolution|res)["']?\s*[:=]\s*["']?([^"',}\]]{1,32})/i)?.[1];
-  // Never infer quality from a filename: providers may reuse a rendition\n  // label even when the returned file is transcoded or capped downstream.\n  // Use explicit source-object fields or the actual HLS master playlist only.\n  const quality = normalizeQuality(qualityField);\n  // Only accept explicit audio/dub fields; never mistake subtitleLanguage for audio.
+  // Never infer quality from a filename: providers may reuse a rendition
+  // label even when the returned file is transcoded or capped downstream.
+  // Use explicit source-object fields or the actual HLS master playlist only.
+  const quality = normalizeQuality(qualityField);
+  // Only accept explicit audio/dub fields; never mistake subtitleLanguage for audio.
   const audioField = context.match(/(?<![A-Za-z])["']?(?:audioLanguage|audio_language|audioLang|audio_lang|languageAudio|language_audio|dubLanguage|dub_language|audioTrackLanguage|audio_track_language|audio_track|audioTrack|audio|lang|language)["']?\s*[:=]\s*(?:["']([^"']+)["']|\[([^\]]+)\])/i);
   const audioRaw = audioField?.[1] || audioField?.[2] || "";
   const audioValues = audioRaw.split(/[,|]/).map((v) => normalizeAudioLanguage(v.replace(/["']/g, "").trim())).filter(Boolean);
