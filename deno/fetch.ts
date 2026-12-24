@@ -308,7 +308,7 @@ async function handleStreamwish(embedUrl: string, selfBase: string, suppliedMast
   } catch {
     return jsonError("invalid resolved media url", 400);
   }
-  const hlsReferer = embedUrl;
+  const hlsReferer = embedUrl.replace(/^https?:\\/\\/(?:www\\.)?(?:luluvdo|luluvido)\\.com(?=\\/)/i, "https://luluvid.com");
   const embedOrigin = new URL(hlsReferer).origin;
   const t0 = performance.now();
   try {
