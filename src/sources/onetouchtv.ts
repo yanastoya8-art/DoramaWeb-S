@@ -581,6 +581,10 @@ export class OneTouchSource extends SourceBase {
       if (!url || !/^https?:\/\//i.test(url)) continue;
 
       const serverName = src.name || "OneTouch";
+      if (/loklok/i.test(String(serverName))) {
+        console.warn("[onetouch] disabled Loklok provider stream");
+        continue;
+      }
       const quality = src.quality ? ` [${src.quality}]` : "";
       const audioValue = src.audioLanguage || src.audio_language || src.language || src.lang || src.audio;
       const audio = typeof audioValue === "string" && audioValue.trim()
