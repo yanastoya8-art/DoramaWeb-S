@@ -25,6 +25,7 @@ describe("hosts", () => {
       "luluvido.com",
       "luluvid.com",
       "lulu.st",
+      "luplaylu.com",
     ])
       expect(STREAMWISH_HOSTS_RE.test(host)).toBe(true);
     expect(STREAMWISH_HOSTS_RE.test("do7go.com")).toBe(false);

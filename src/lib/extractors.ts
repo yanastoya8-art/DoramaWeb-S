@@ -195,7 +195,10 @@ export async function extractMixdrop(embedUrl: string): Promise<string | null> {
 export async function extractStreamwish(embedUrl: string, env?: Env, onDiagnostic?: (message: string) => void): Promise<string | null> {
   const diagnostic = (message: string) => { console.error("[streamwish]", message); onDiagnostic?.(message); };
   try {
-    const embed = embedUrl.replace(/\/(?:f|d|v)\/([a-z0-9-]+)/i, "/e/$1");
+    const embed = embedUrl
+      .replace(/^https?:\/\/(?:www\.)?(?:luluvdo|luluvido|luluvid|lulustream)\.com(?=\/)/i, "https://luplaylu.com")
+      .replace(/^https?:\/\/www\.lulu\.st(?=\/)/i, "https://luplaylu.com")
+      .replace(/\/(?:f|d|v)\/([a-z0-9-]+)/i, "/e/$1");
     const parsedEmbed = new URL(embed);
     const origin = parsedEmbed.origin;
     let html = "";

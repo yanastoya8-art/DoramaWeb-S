@@ -184,16 +184,17 @@ function unpackPacker(source: string): string | null {
 // Resolve a StreamWish /e/ embed to its HLS master (token bound to this Deno IP).
 async function resolveStreamwish(embedUrl: string): Promise<{ url: string; embedUrl: string } | null> {
   const normalized = embedUrl
-    .replace(/^https?:\/\/(?:www\.)?(?:luluvdo|luluvido)\.com(?=\/)/i, "https://luluvid.com")
+    .replace(/^https?:\/\/(?:www\.)?(?:luluvdo|luluvido|luluvid|lulustream)\.com(?=\/)/i, "https://luplaylu.com")
+    .replace(/^https?:\/\/www\.lulu\.st(?=\/)/i, "https://luplaylu.com")
     .replace(/\/(?:f|d|v)\/([a-z0-9-]+)/i, "/e/$1");
   let parsed: URL;
   try { parsed = new URL(normalized); } catch { return null; }
-  const isLulu = /(^|\.)(?:lulustream\.com|luluvid\.com|luluvdo\.com|luluvido\.com|lulu\.st)$/i.test(parsed.hostname);
+  const isLulu = /(^|\.)(?:lulustream\.com|luluvid\.com|luluvdo\.com|luluvido\.com|lulu\.st|luplaylu\.com)$/i.test(parsed.hostname);
   // Free hostname failover only: all aliases are tried from the same Deno
   // runtime, preserving the video path/query and keeping extraction + HLS
   // playback on one egress IP (important for signed Lulu CDN tokens).
   const hosts = isLulu
-    ? ["luluvid.com", "lulustream.com", "lulu.st"]
+    ? ["luplaylu.com", "lulustream.com", "luluvid.com", "lulu.st"]
     : [parsed.hostname];
   const embeds = [...new Set(hosts.map((host) => {
     const candidate = new URL(normalized);
@@ -281,7 +282,7 @@ async function handleStreamwish(embedUrl: string, selfBase: string, suppliedMast
   let host = "(inválida)";
   try {
     host = new URL(embedUrl).hostname;
-    ok = /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(host);
+    ok = /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|luluvid|lulu\.st|luplaylu/i.test(host);
   } catch { /* invalid */ }
   if (!ok) {
     logErr("streamwish", "host not permitted / invalid url: " + trunc(embedUrl, 160));
@@ -312,7 +313,7 @@ async function handleStreamwish(embedUrl: string, selfBase: string, suppliedMast
   } catch {
     return jsonError("invalid resolved media url", 400);
   }
-  const hlsReferer = embedUrl.replace(/^https?:\/\/(?:www\.)?(?:luluvdo|luluvido)\.com(?=\/)/i, "https://luluvid.com");
+  const hlsReferer = embedUrl.replace(/^https?:\/\/(?:www\.)?(?:luluvdo|luluvido|luluvid|lulustream)\.com(?=\/)/i, "https://luplaylu.com").replace(/^https?:\/\/www\.lulu\.st(?=\/)/i, "https://luplaylu.com");
   const embedOrigin = new URL(hlsReferer).origin;
   const t0 = performance.now();
   try {

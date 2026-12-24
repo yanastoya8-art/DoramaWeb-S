@@ -4,7 +4,7 @@ import type { Env } from "../lib/types";
 import { CHROME_UA, MOBILE_UA, netFetch } from "../lib/http";
 
 const EMBED_HOST_RE =
-  /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|filemoon|earnvid|morencius|bysevepoin|abyss|odnoklassniki|ok\.ru|uqload|lulustream|luluvdo|luluvido|luluvid|lulu\.st|dood|do7go|playmogo|ds2play|dsvplay|mp4upload|hexload|savefiles|streamhls|pixeldrain|kisskh\.org|onetouchtv\.xyz|pandrama\.(?:vip|tv)|loklok/i;
+  /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|filemoon|earnvid|morencius|bysevepoin|abyss|odnoklassniki|ok\.ru|uqload|lulustream|luluvdo|luluvido|luluvid|lulu\.st|luplaylu|dood|do7go|playmogo|ds2play|dsvplay|mp4upload|hexload|savefiles|streamhls|pixeldrain|kisskh\.org|onetouchtv\.xyz|pandrama\.(?:vip|tv)|loklok/i;
 
 function proxyHeaders(referer: string, desktop = false) {
   return {
@@ -338,7 +338,7 @@ export async function proxyMp4(request: Request, url: URL): Promise<Response> {
 /** Resolve supported embed pages, preferring HLS and falling back to direct
  * MP4 passthrough when the extractor identifies a progressive MP4 URL. */
 export async function proxyStreamwish(request: Request, url: URL, env?: Env): Promise<Response> {
-  const embed = (url.searchParams.get("url") || "").replace(/^https?:\/\/(?:www\.)?(?:luluvdo|luluvido)\.com(?=\/)/i, "https://luluvid.com");
+  const embed = (url.searchParams.get("url") || "").replace(/^https?:\/\/(?:www\.)?(?:luluvdo|luluvido|luluvid|lulustream)\.com(?=\/)/i, "https://luplaylu.com");
   let parsed: URL;
   try {
     parsed = new URL(embed);
@@ -357,7 +357,7 @@ export async function proxyStreamwish(request: Request, url: URL, env?: Env): Pr
   // The packed-JS extractor is specific to StreamWish/Lulu mirrors. Running
   // it against unrelated hosts (OK.ru, Filemoon, Morencius, Abyss, Uqload)
   // can misread unrelated page scripts as a StreamWish playlist.
-  const streamwishHost = /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|luluvid|lulu\.st/i.test(parsed.hostname);
+  const streamwishHost = /streamwish|embedwish|wishfast|sfastwish|swishsrv|streamaly|streamis|flaswish|lulustream|luluvdo|luluvido|luluvid|lulu\.st|luplaylu/i.test(parsed.hostname);
   // Inspect the complete player configuration before using the legacy
   // StreamWish-only HLS shortcut. Some mirrors expose both a preview HLS URL
   // and the actual progressive MP4; preferring the first .m3u8 match labels
