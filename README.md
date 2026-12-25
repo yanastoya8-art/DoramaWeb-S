@@ -49,7 +49,7 @@ Los tres sitios WordPress usan el tema **DooPlay**, cuyo patrón es idéntico:
 
 - Plexidrain
 - OK.ru
--KissKH
+- KissKH
 
 
 
