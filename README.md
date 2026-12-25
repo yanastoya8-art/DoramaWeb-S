@@ -45,7 +45,7 @@ Los tres sitios WordPress usan el tema **DooPlay**, cuyo patrón es idéntico:
 2. POST a `/wp-admin/admin-ajax.php` con `action=doo_player_ajax&post=…&nume=…&type=…` → devuelve `{"embed_url": "…"}`.
 3. Resolver el embed según el host de video.
 
-### Servidores (solo los ques se abre directamente en la aplicación y son reproducibles). Todos lo demás se excluyen.
+### Servidores (solo los ques se abren directamente en la aplicación y son reproducibles). Todos lo demás se excluyen.
 
 - Plexidrain
 - OK.ru
