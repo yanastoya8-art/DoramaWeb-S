@@ -1,4 +1,4 @@
-# stremio-doramas — Addon de Doramas para Stremio
+# Addon de Doramas para Stremio
 
 https://stremio-doramas.yana-stoya8.workers.dev/?utm_source=chatgpt.com
 
